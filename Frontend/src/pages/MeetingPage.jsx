@@ -1,9 +1,9 @@
 import { useContext, useEffect, useRef, useState } from "react";
 import { Link, useParams } from "react-router-dom";
-import { toggleCamera, toggleMic } from "../hooks/streamMedia";
 import toast from "react-hot-toast";
 import AuthContext from "../contexts/AuthContext.jsx";
 import Header from "../components/Header.jsx";
+import { useMedia } from "../contexts/MediaContext.jsx";
 
 const sampleParticipants = [
   { name: "Maya", initials: "M", background: "bg-[#2f3b3e]" },
@@ -15,38 +15,33 @@ export default function MeetingPage() {
   const { roomId } = useParams();
   const { user } = useContext(AuthContext);
   const videoRef = useRef(null);
-  const streamRef = useRef(null);
-  const mountedRef = useRef(true);
-  const [cameraEnabled, setCameraEnabled] = useState(false);
-  const [micEnabled, setMicEnabled] = useState(false);
+  const {
+    videoStream,
+    isMicOn: micEnabled,
+    isCameraOn: cameraEnabled,
+    cameraBusy,
+    micBusy,
+    cameraStatus,
+    mediaError,
+    toggleCamera,
+    toggleMic,
+  } = useMedia();
   const mediaReady =
     typeof navigator !== "undefined" &&
     Boolean(navigator.mediaDevices?.getUserMedia);
-  const [cameraBusy, setCameraBusy] = useState(false);
-  const [micBusy, setMicBusy] = useState(false);
-  const [cameraStatus, setCameraStatus] = useState(() =>
-    typeof navigator !== "undefined" && !navigator.mediaDevices?.getUserMedia
-      ? "Camera unavailable"
-      : "Camera off",
-  );
   const [joining, setJoining] = useState(false);
   const [isCallMode, setIsCallMode] = useState(false);
   const name = user?.name?.trim() || "You";
 
   useEffect(() => {
-    mountedRef.current = true;
-
-    return () => {
-      mountedRef.current = false;
-      streamRef.current?.getTracks().forEach((track) => track.stop());
-    };
-  }, []);
+    if (videoRef.current) {
+      videoRef.current.srcObject = videoStream;
+    }
+  }, [videoStream]);
 
   useEffect(() => {
-    if (cameraEnabled && videoRef.current && streamRef.current) {
-      videoRef.current.srcObject = streamRef.current;
-    }
-  }, [cameraEnabled]);
+    if (mediaError) toast.error(mediaError);
+  }, [mediaError]);
 
   async function copyText(text, successMessage) {
     try {
@@ -91,16 +86,7 @@ export default function MeetingPage() {
                 : "bg-[#dc5b4f] text-white ring-[#e56d61]/30 hover:bg-[#ca4d42]"
           }`}
           disabled={!mediaReady || cameraBusy}
-          onClick={() =>
-            toggleCamera(
-              cameraEnabled,
-              setCameraEnabled,
-              setCameraBusy,
-              setCameraStatus,
-              streamRef,
-              mountedRef,
-            )
-          }
+          onClick={toggleCamera}
           type="button"
         >
           {cameraBusy ? (
@@ -133,15 +119,7 @@ export default function MeetingPage() {
                 : "bg-[#dc5b4f] text-white ring-[#e56d61]/30 hover:bg-[#ca4d42]"
           }`}
           disabled={!mediaReady || micBusy}
-          onClick={() =>
-            toggleMic(
-              micEnabled,
-              setMicEnabled,
-              setMicBusy,
-              streamRef,
-              mountedRef,
-            )
-          }
+          onClick={toggleMic}
           type="button"
         >
           {micBusy ? (
@@ -159,23 +137,6 @@ export default function MeetingPage() {
             </span>
           )}
         </button>
-
-        {!isCallMode && (
-          <Link
-            aria-label="Leave preview"
-            className="grid size-12 place-items-center rounded-full bg-[#d7463f] text-white shadow-md ring-1 ring-[#e25a53]/30 transition duration-150 hover:-translate-y-0.5 hover:bg-[#bd3530] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#d7463f]"
-            title="Leave preview"
-            to="/"
-          >
-            <span
-              aria-hidden="true"
-              className="material-icons"
-              style={{ fontSize: "20px" }}
-            >
-              logout
-            </span>
-          </Link>
-        )}
 
         {isCallMode && (
           <button
@@ -239,22 +200,41 @@ export default function MeetingPage() {
             </span>
           </div>
 
-          <div className="flex items-center gap-2 rounded-xl border border-white/10 bg-white/4 px-3 py-1.5">
-            <span
-              aria-hidden="true"
-              className="material-icons text-white/55"
-              style={{ fontSize: "15px" }}
-            >
-              lock
-            </span>
-            <span className="hidden text-xs text-white/55 sm:inline">Code</span>
-            <span className="font-mono text-xs font-semibold tracking-wider text-white">
-              {roomId}
-            </span>
+          <div className="flex items-center gap-2">
+            <div className="flex items-center gap-2 rounded-xl border border-white/10 bg-white/4 px-3 py-1.5">
+              <span
+                aria-hidden="true"
+                className="material-icons text-white/55"
+                style={{ fontSize: "15px" }}
+              >
+                lock
+              </span>
+              <span className="hidden text-xs text-white/55 sm:inline">
+                Code
+              </span>
+              <span className="font-mono text-xs font-semibold tracking-wider text-white">
+                {roomId}
+              </span>
+              <button
+                aria-label="Copy meeting code"
+                className="grid size-7 place-items-center rounded-lg text-white/70 transition hover:bg-white/10 hover:text-white"
+                onClick={() => copyText(roomId || "", "Meeting code copied")}
+                type="button"
+              >
+                <span
+                  aria-hidden="true"
+                  className="material-icons"
+                  style={{ fontSize: "15px" }}
+                >
+                  content_copy
+                </span>
+              </button>
+            </div>
             <button
-              aria-label="Copy meeting code"
-              className="grid size-7 place-items-center rounded-lg text-white/70 transition hover:bg-white/10 hover:text-white"
-              onClick={() => copyText(roomId || "", "Meeting code copied")}
+              aria-label="Copy meeting link"
+              className="inline-flex h-10 shrink-0 items-center gap-1.5 rounded-xl border border-white/10 bg-white/4 px-2.5 text-white/75 transition hover:bg-white/10 hover:text-white"
+              onClick={() => copyText(meetingLink, "Meeting link copied")}
+              title="Copy meeting link"
               type="button"
             >
               <span
@@ -262,7 +242,10 @@ export default function MeetingPage() {
                 className="material-icons"
                 style={{ fontSize: "15px" }}
               >
-                content_copy
+                link
+              </span>
+              <span className="hidden text-xs font-medium sm:inline">
+                Copy link
               </span>
             </button>
           </div>
@@ -372,7 +355,7 @@ export default function MeetingPage() {
                   )}
                 </div>
 
-                {isCallMode ? (
+                {isCallMode && (
                   <span className="inline-flex items-center gap-1.5 rounded-full bg-[#111719]/80 px-3 py-1.5 text-[10px] font-medium text-white/85 backdrop-blur-xs">
                     <span
                       aria-hidden="true"
@@ -382,16 +365,6 @@ export default function MeetingPage() {
                       {micEnabled ? "mic" : "mic_off"}
                     </span>
                     {micEnabled ? "Mic on" : "Mic off"}
-                  </span>
-                ) : (
-                  <span className="grid size-9 place-items-center rounded-full bg-white/85 text-ink shadow-xs backdrop-blur-xs">
-                    <span
-                      aria-hidden="true"
-                      className="material-icons"
-                      style={{ fontSize: "16px" }}
-                    >
-                      more_horiz
-                    </span>
                   </span>
                 )}
               </div>
@@ -500,32 +473,48 @@ export default function MeetingPage() {
             </span>
           </div>
 
-          <button
-            className="inline-flex min-h-12 w-full items-center justify-center gap-2.5 rounded-xl bg-brand px-5 text-sm font-bold text-white shadow-[0_10px_24px_rgba(21,123,104,0.22)] transition duration-150 hover:-translate-y-0.5 hover:bg-brand-dark disabled:cursor-wait disabled:opacity-70"
-            aria-busy={joining}
-            aria-label={joining ? "Joining call" : undefined}
-            disabled={joining}
-            onClick={joinMeeting}
-            type="button"
-          >
-            {joining ? (
-              <span
-                aria-hidden="true"
-                className="size-5 animate-spin rounded-full border-2 border-current border-t-transparent"
-              />
-            ) : (
-              <>
-                Join now
+          <div className="flex items-center gap-2.5">
+            <button
+              className="inline-flex min-h-12 flex-1 items-center justify-center gap-2.5 rounded-xl bg-brand px-5 text-sm font-bold text-white shadow-[0_10px_24px_rgba(21,123,104,0.22)] transition duration-150 hover:-translate-y-0.5 hover:bg-brand-dark disabled:cursor-wait disabled:opacity-70"
+              aria-busy={joining}
+              aria-label={joining ? "Joining call" : undefined}
+              disabled={joining}
+              onClick={joinMeeting}
+              type="button"
+            >
+              {joining ? (
                 <span
                   aria-hidden="true"
-                  className="material-icons"
-                  style={{ fontSize: "17px" }}
-                >
-                  arrow_forward
-                </span>
-              </>
-            )}
-          </button>
+                  className="size-5 animate-spin rounded-full border-2 border-current border-t-transparent"
+                />
+              ) : (
+                <>
+                  Join now
+                  <span
+                    aria-hidden="true"
+                    className="material-icons"
+                    style={{ fontSize: "17px" }}
+                  >
+                    arrow_forward
+                  </span>
+                </>
+              )}
+            </button>
+            <Link
+              aria-label="Leave preview"
+              className="grid size-12 shrink-0 place-items-center rounded-full bg-[#d7463f] text-white shadow-md ring-1 ring-[#e25a53]/30 transition duration-150 hover:-translate-y-0.5 hover:bg-[#bd3530] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#d7463f]"
+              title="Leave preview"
+              to="/"
+            >
+              <span
+                aria-hidden="true"
+                className="material-icons"
+                style={{ fontSize: "20px" }}
+              >
+                logout
+              </span>
+            </Link>
+          </div>
 
           <div className="my-6 h-px bg-[#edf0e8]" />
 

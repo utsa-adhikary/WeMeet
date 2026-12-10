@@ -32,7 +32,7 @@ app.use("/api/meeting", MeetRoutes);
 // Connect to MongoDB and start the server
 const startServer = async () => {
   try {
-    await mongoose.connect(process.env.MONGODB_URI);
+    await mongoose.connect(MONGODB_URI);
     console.log("Connected to MongoDB");
 
     app.listen(PORT, () => {

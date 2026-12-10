@@ -11,6 +11,7 @@ import SignupPage from "./pages/SignupPage.jsx";
 import MeetingPage from "./pages/MeetingPage.jsx";
 import { fetchApi } from "./utils/fetchApi.js";
 import AuthContext from "./contexts/AuthContext.jsx";
+import MediaProvider from "./contexts/MediaContext.jsx";
 
 function ProtectedMeetingRoute() {
   const { roomId } = useParams();
@@ -83,7 +84,11 @@ const router = createBrowserRouter([
   },
   {
     path: "/meeting/:roomId",
-    element: <ProtectedMeetingRoute />,
+    element: (
+      <MediaProvider>
+        <ProtectedMeetingRoute />
+      </MediaProvider>
+    ),
   },
   {
     path: "/signup",
