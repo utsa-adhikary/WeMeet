@@ -1,9 +1,10 @@
-import { useContext, useEffect, useRef, useState } from "react";
+import { useContext, useEffect, useRef } from "react";
 import { Link, useParams } from "react-router-dom";
 import toast from "react-hot-toast";
 import AuthContext from "../contexts/AuthContext.jsx";
 import Header from "../components/Header.jsx";
 import { useMedia } from "../contexts/MediaContext.jsx";
+import { useMeeting } from "../contexts/MeetingContext.jsx";
 
 const sampleParticipants = [
   { name: "Maya", initials: "M", background: "bg-[#2f3b3e]" },
@@ -26,12 +27,19 @@ export default function MeetingPage() {
     toggleCamera,
     toggleMic,
   } = useMedia();
+  const {
+    meetingCode,
+    isJoined: isCallMode,
+    isConnecting: joining,
+    localParticipant,
+    joinMeeting: joinMeetingInContext,
+    leaveMeeting,
+  } = useMeeting();
   const mediaReady =
     typeof navigator !== "undefined" &&
     Boolean(navigator.mediaDevices?.getUserMedia);
-  const [joining, setJoining] = useState(false);
-  const [isCallMode, setIsCallMode] = useState(false);
-  const name = user?.name?.trim() || "You";
+  const name = localParticipant?.name || user?.name?.trim() || "You";
+  const displayRoomId = meetingCode || roomId;
 
   useEffect(() => {
     if (videoRef.current) {
@@ -60,13 +68,13 @@ export default function MeetingPage() {
     }
   }
 
-  function joinMeeting() {
-    setJoining(true);
-    window.setTimeout(() => {
-      setJoining(false);
-      setIsCallMode(true);
+  async function joinMeeting() {
+    try {
+      await joinMeetingInContext({ code: roomId, name });
       toast.success("Call screen opened");
-    }, 700);
+    } catch (error) {
+      toast.error(error.message || "Could not join meeting.");
+    }
   }
 
   function renderMediaControls() {
@@ -142,7 +150,7 @@ export default function MeetingPage() {
           <button
             aria-label="End call and return to preview"
             className="grid h-12 w-14 place-items-center rounded-full bg-[#d9463e] text-white shadow-md ring-1 ring-[#f0675f]/30 transition duration-150 hover:-translate-y-0.5 hover:bg-[#be362f]"
-            onClick={() => setIsCallMode(false)}
+            onClick={leaveMeeting}
             type="button"
           >
             <span
@@ -213,12 +221,14 @@ export default function MeetingPage() {
                 Code
               </span>
               <span className="font-mono text-xs font-semibold tracking-wider text-white">
-                {roomId}
+                {displayRoomId}
               </span>
               <button
                 aria-label="Copy meeting code"
                 className="grid size-7 place-items-center rounded-lg text-white/70 transition hover:bg-white/10 hover:text-white"
-                onClick={() => copyText(roomId || "", "Meeting code copied")}
+                onClick={() =>
+                  copyText(displayRoomId || "", "Meeting code copied")
+                }
                 type="button"
               >
                 <span
@@ -539,13 +549,15 @@ export default function MeetingPage() {
                 Meeting code
               </span>
               <span className="mt-0.5 block truncate font-mono text-sm font-bold tracking-[0.08em] text-ink">
-                {roomId}
+                {displayRoomId}
               </span>
             </div>
             <button
               aria-label="Copy meeting code"
               className="grid size-12 shrink-0 place-items-center rounded-xl border border-[#e5e9df] bg-white text-brand transition hover:-translate-y-0.5 hover:border-brand/35 hover:bg-[#edf4ea]"
-              onClick={() => copyText(roomId || "", "Meeting code copied")}
+              onClick={() =>
+                copyText(displayRoomId || "", "Meeting code copied")
+              }
               type="button"
             >
               <span

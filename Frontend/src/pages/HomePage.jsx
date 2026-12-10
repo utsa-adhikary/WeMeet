@@ -1,11 +1,13 @@
 import Header from "../components/Header.jsx";
 import { Link, useNavigate } from "react-router-dom";
-import { CallIllustration } from "../icons/HomePageIcons.jsx";
 import { fetchApi } from "../utils/fetchApi.js";
 import { useState, useContext } from "react";
 import toast from "react-hot-toast";
 import { validateRoomId } from "../utils/roomFunctions.js";
 import AuthContext from "../contexts/AuthContext.jsx";
+import mainParticipantPhoto from "../assets/meeting-main.jpg";
+import participantPhotoOne from "../assets/meeting-friend-1.jpg";
+import participantPhotoTwo from "../assets/meeting-friend-2.jpg";
 
 export default function HomePage() {
   const navigate = useNavigate();
@@ -30,7 +32,7 @@ export default function HomePage() {
             </span>
           </span>
         </div>
-        <div className="overflow-hidden rounded-[30px] border border-white bg-white p-2.5 shadow-[0_28px_90px_rgba(40,70,53,0.16)] sm:p-3">
+        <div className="-rotate-1 overflow-hidden rounded-[30px] border border-white bg-white p-2.5 shadow-[0_28px_90px_rgba(40,70,53,0.16)] transition-transform duration-300 hover:rotate-0 sm:p-3">
           <div className="flex items-center justify-between px-3 py-2.5">
             <div className="flex items-center gap-2">
               <span className="size-2 rounded-full bg-[#4caf7c]" />
@@ -43,7 +45,32 @@ export default function HomePage() {
             </span>
           </div>
           <div className="relative isolate aspect-[1.14] overflow-hidden rounded-[22px] bg-[#dce4d5] sm:aspect-[1.19]">
-            <CallIllustration />
+            <div
+              aria-hidden="true"
+              className="absolute inset-0 grid grid-rows-[minmax(0,1.4fr)_minmax(0,1fr)] gap-3 bg-white p-3"
+            >
+              <img
+                alt=""
+                className="h-full min-h-0 w-full rotate-[0.4deg] rounded-2xl object-cover object-[center_42%] shadow-[0_8px_24px_rgba(27,58,47,0.12)] transition-transform duration-300 hover:rotate-0"
+                decoding="async"
+                fetchPriority="high"
+                src={mainParticipantPhoto}
+              />
+              <div className="grid min-h-0 grid-cols-2 gap-3">
+                <img
+                  alt=""
+                  className="h-full min-h-0 w-full -rotate-1 rounded-2xl object-cover object-[center_15%] shadow-[0_8px_24px_rgba(27,58,47,0.12)] transition-transform duration-300 hover:rotate-0"
+                  decoding="async"
+                  src={participantPhotoOne}
+                />
+                <img
+                  alt=""
+                  className="h-full min-h-0 w-full rotate-1 rounded-2xl object-cover object-[center_15%] shadow-[0_8px_24px_rgba(27,58,47,0.12)] transition-transform duration-300 hover:rotate-0"
+                  decoding="async"
+                  src={participantPhotoTwo}
+                />
+              </div>
+            </div>
             <div className="absolute inset-x-0 top-0 flex items-start justify-between p-3 sm:p-4">
               <span className="rounded-full bg-[#173b32]/75 px-3 py-1.5 text-[10px] font-semibold text-white backdrop-blur">
                 Maya · San Diego
