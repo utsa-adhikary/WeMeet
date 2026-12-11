@@ -36,26 +36,38 @@ export default function MeetingPage({ meeting }) {
   const meetingCode = meeting?.roomId || roomId;
   const displayRoomId = meetingCode;
 
-  // Socket event listeners
+  const [participants, setParticipants] = useState([]);
+
   useEffect(() => {
-    if (!isCallMode) return;
+    function handleExistingParticipants(data) {
+      console.log("Existing participants:", data);
+      setParticipants(data);
+    }
 
     function handleUserJoined(data) {
       console.log("New participant:", data);
+
+      setParticipants((prev) => [...prev, data]);
     }
 
+    function handleUserLeft(data) {
+      console.log("Participant left:", data);
+
+      setParticipants((prev) =>
+        prev.filter((participant) => participant.userId !== data.userId),
+      );
+    }
+
+    socket.on("existing-participants", handleExistingParticipants);
     socket.on("user-joined", handleUserJoined);
+    socket.on("user-left", handleUserLeft);
 
     return () => {
+      socket.off("existing-participants", handleExistingParticipants);
       socket.off("user-joined", handleUserJoined);
+      socket.off("user-left", handleUserLeft);
     };
-  }, [isCallMode]);
-
-  useEffect(() => {
-    if (videoRef.current) {
-      videoRef.current.srcObject = videoStream;
-    }
-  }, [videoStream]);
+  }, []);
 
   useEffect(() => {
     if (mediaError) toast.error(mediaError);
@@ -63,20 +75,22 @@ export default function MeetingPage({ meeting }) {
 
   // Join meeting
   function joinMeeting() {
-    socket.connect();
+    if (socket.connected) {
+      socket.emit("join-room", { meetingCode, user });
+      setIsCallMode(true);
+      return;
+    }
 
     socket.once("connect", () => {
-      socket.emit("join-room", {
-        meetingCode,
-        user,
-      });
-
+      socket.emit("join-room", { meetingCode, user });
       setIsCallMode(true);
     });
 
     socket.once("connect_error", (error) => {
       toast.error(error.message || "Could not join meeting.");
     });
+
+    socket.connect();
   }
 
   function leaveMeeting() {
