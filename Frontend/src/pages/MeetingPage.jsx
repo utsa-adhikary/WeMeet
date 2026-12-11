@@ -1,10 +1,11 @@
-import { useContext, useEffect, useRef } from "react";
+import { useContext, useEffect, useRef, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import toast from "react-hot-toast";
+import copyText from "../utils/copyText.js";
 import AuthContext from "../contexts/AuthContext.jsx";
 import Header from "../components/Header.jsx";
 import { useMedia } from "../contexts/MediaContext.jsx";
-import { useMeeting } from "../contexts/MeetingContext.jsx";
+import socket from "../socket/socket.js";
 
 const sampleParticipants = [
   { name: "Maya", initials: "M", background: "bg-[#2f3b3e]" },
@@ -12,10 +13,11 @@ const sampleParticipants = [
   { name: "Alex", initials: "A", background: "bg-[#433631]" },
 ];
 
-export default function MeetingPage() {
+export default function MeetingPage({ meeting }) {
   const { roomId } = useParams();
   const { user } = useContext(AuthContext);
   const videoRef = useRef(null);
+  const [isCallMode, setIsCallMode] = useState(false);
   const {
     videoStream,
     isMicOn: micEnabled,
@@ -27,19 +29,27 @@ export default function MeetingPage() {
     toggleCamera,
     toggleMic,
   } = useMedia();
-  const {
-    meetingCode,
-    isJoined: isCallMode,
-    isConnecting: joining,
-    localParticipant,
-    joinMeeting: joinMeetingInContext,
-    leaveMeeting,
-  } = useMeeting();
   const mediaReady =
     typeof navigator !== "undefined" &&
     Boolean(navigator.mediaDevices?.getUserMedia);
-  const name = localParticipant?.name || user?.name?.trim() || "You";
-  const displayRoomId = meetingCode || roomId;
+  const name = user?.name?.trim() || "You";
+  const meetingCode = meeting?.roomId || roomId;
+  const displayRoomId = meetingCode;
+
+  // Socket event listeners
+  useEffect(() => {
+    if (!isCallMode) return;
+
+    function handleUserJoined(data) {
+      console.log("New participant:", data);
+    }
+
+    socket.on("user-joined", handleUserJoined);
+
+    return () => {
+      socket.off("user-joined", handleUserJoined);
+    };
+  }, [isCallMode]);
 
   useEffect(() => {
     if (videoRef.current) {
@@ -51,30 +61,27 @@ export default function MeetingPage() {
     if (mediaError) toast.error(mediaError);
   }, [mediaError]);
 
-  async function copyText(text, successMessage) {
-    try {
-      await navigator.clipboard.writeText(text);
-      toast.success(successMessage);
-    } catch {
-      const textArea = document.createElement("textarea");
-      textArea.value = text;
-      textArea.style.position = "fixed";
-      textArea.style.opacity = "0";
-      document.body.appendChild(textArea);
-      textArea.select();
-      document.execCommand("copy");
-      document.body.removeChild(textArea);
-      toast.success(successMessage);
-    }
+  // Join meeting
+  function joinMeeting() {
+    socket.connect();
+
+    socket.once("connect", () => {
+      socket.emit("join-room", {
+        meetingCode,
+        user,
+      });
+
+      setIsCallMode(true);
+    });
+
+    socket.once("connect_error", (error) => {
+      toast.error(error.message || "Could not join meeting.");
+    });
   }
 
-  async function joinMeeting() {
-    try {
-      await joinMeetingInContext({ code: roomId, name });
-      toast.success("Call screen opened");
-    } catch (error) {
-      toast.error(error.message || "Could not join meeting.");
-    }
+  function leaveMeeting() {
+    socket.disconnect();
+    setIsCallMode(false);
   }
 
   function renderMediaControls() {
@@ -431,8 +438,8 @@ export default function MeetingPage() {
               <div className="relative flex h-18 shrink-0 items-center justify-center border-t border-white/10 bg-[#101716] px-4 sm:px-8">
                 <div className="absolute left-5 hidden items-center gap-2 text-xs text-white/70 sm:flex">
                   <span className="inline-flex items-center gap-2 rounded-full border border-white/10 bg-white/4 px-3.5 py-1.5 font-medium">
-                    <span className="size-2 rounded-full bg-emerald-400" />
-                    4 in call
+                    <span className="size-2 rounded-full bg-emerald-400" />4 in
+                    call
                   </span>
                 </div>
                 {renderMediaControls()}
@@ -485,30 +492,18 @@ export default function MeetingPage() {
 
           <div className="flex items-center gap-2.5">
             <button
-              className="inline-flex min-h-12 flex-1 items-center justify-center gap-2.5 rounded-xl bg-brand px-5 text-sm font-bold text-white shadow-[0_10px_24px_rgba(21,123,104,0.22)] transition duration-150 hover:-translate-y-0.5 hover:bg-brand-dark disabled:cursor-wait disabled:opacity-70"
-              aria-busy={joining}
-              aria-label={joining ? "Joining call" : undefined}
-              disabled={joining}
+              className="inline-flex min-h-12 flex-1 items-center justify-center gap-2.5 rounded-xl bg-brand px-5 text-sm font-bold text-white shadow-[0_10px_24px_rgba(21,123,104,0.22)] transition duration-150 hover:-translate-y-0.5 hover:bg-brand-dark"
               onClick={joinMeeting}
               type="button"
             >
-              {joining ? (
-                <span
-                  aria-hidden="true"
-                  className="size-5 animate-spin rounded-full border-2 border-current border-t-transparent"
-                />
-              ) : (
-                <>
-                  Join now
-                  <span
-                    aria-hidden="true"
-                    className="material-icons"
-                    style={{ fontSize: "17px" }}
-                  >
-                    arrow_forward
-                  </span>
-                </>
-              )}
+              Join now
+              <span
+                aria-hidden="true"
+                className="material-icons"
+                style={{ fontSize: "17px" }}
+              >
+                arrow_forward
+              </span>
             </button>
             <Link
               aria-label="Leave preview"

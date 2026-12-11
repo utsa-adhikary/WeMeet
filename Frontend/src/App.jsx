@@ -12,11 +12,11 @@ import MeetingPage from "./pages/MeetingPage.jsx";
 import { fetchApi } from "./utils/fetchApi.js";
 import AuthContext from "./contexts/AuthContext.jsx";
 import MediaProvider from "./contexts/MediaContext.jsx";
-import { MeetingProvider } from "./contexts/MeetingContext.jsx";
 
 function ProtectedMeetingRoute() {
   const { roomId } = useParams();
   const [status, setStatus] = useState("checking"); // "checking" | "allowed" | "denied"
+  const [meeting, setMeeting] = useState(null);
 
   useEffect(() => {
     let active = true;
@@ -37,6 +37,7 @@ function ProtectedMeetingRoute() {
         const result = await response.json();
 
         if (result.success) {
+          setMeeting(result);
           setStatus("allowed");
         } else {
           toast.error(result.message || "Invalid or unauthorized meeting.");
@@ -65,7 +66,7 @@ function ProtectedMeetingRoute() {
     return <Navigate to="/" replace />;
   }
 
-  return <MeetingPage />;
+  return <MeetingPage meeting={meeting} />;
 }
 
 function ProtectedLoginRoute() {
@@ -86,11 +87,9 @@ const router = createBrowserRouter([
   {
     path: "/meeting/:roomId",
     element: (
-      <MeetingProvider>
-        <MediaProvider>
-          <ProtectedMeetingRoute />
-        </MediaProvider>
-      </MeetingProvider>
+      <MediaProvider>
+        <ProtectedMeetingRoute />
+      </MediaProvider>
     ),
   },
   {

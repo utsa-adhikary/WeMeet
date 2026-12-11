@@ -1,9 +1,9 @@
 const express = require("express");
 require("dotenv").config();
 const cors = require("cors");
-const bcrypt = require("bcrypt");
 const mongoose = require("mongoose");
-const User = require("./models/UserModel");
+const http = require("http");
+const { initializeSocket } = require("./socket");
 
 // routes
 const AuthRoutes = require("./routes/AuthRoutes");
@@ -14,6 +14,11 @@ const PORT = process.env.PORT;
 const MONGODB_URI = process.env.MONGODB_URI;
 
 const app = express();
+const server = http.createServer(app);
+
+// Initialize Socket.IO
+const io = initializeSocket(server);
+
 app.use(cookieParser());
 
 app.use(
@@ -35,7 +40,7 @@ const startServer = async () => {
     await mongoose.connect(MONGODB_URI);
     console.log("Connected to MongoDB");
 
-    app.listen(PORT, () => {
+    server.listen(PORT, () => {
       console.log(`Server running on http://localhost:${PORT}`);
     });
   } catch (error) {
