@@ -128,7 +128,14 @@ function App() {
   }, []);
 
   return (
-    <AuthContext.Provider value={{ logined, setLogined, user, setUser }}>
+    <AuthContext.Provider
+      value={{
+        logined,
+        setLogined,
+        user,
+        setUser,
+      }}
+    >
       <Toaster
         position="top-center"
         toastOptions={{

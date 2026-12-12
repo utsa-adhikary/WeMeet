@@ -23,17 +23,15 @@ function initializeSocket(server) {
 
       const existingParticipants = Array.from(participants.values());
 
-      const participant = {
-        userId: user._id,
-        username: user.username,
-        socketId: socket.id,
-      };
+      const participant = { ...user, socketId: socket.id };
 
-      participants.set(user._id, participant);
+      participants.set(user.userId, participant);
+      console.log(participant);
+      console.log(participants);
 
       socketToMeeting.set(socket.id, {
         meetingCode,
-        userId: user._id,
+        userId: user.userId,
       });
 
       socket.join(meetingCode);
@@ -59,10 +57,7 @@ function initializeSocket(server) {
         participants.delete(userId);
 
         // Notify remaining participants
-        io.to(meetingCode).emit("user-left", {
-          userId,
-          username: participant?.username,
-        });
+        io.to(meetingCode).emit("user-left", { ...participant });
 
         // Delete empty meeting
         if (participants.size === 0) {

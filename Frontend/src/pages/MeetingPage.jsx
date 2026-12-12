@@ -16,6 +16,7 @@ const sampleParticipants = [
 export default function MeetingPage({ meeting }) {
   const { roomId } = useParams();
   const { user } = useContext(AuthContext);
+
   const videoRef = useRef(null);
   const [isCallMode, setIsCallMode] = useState(false);
   const {
@@ -36,38 +37,65 @@ export default function MeetingPage({ meeting }) {
   const meetingCode = meeting?.roomId || roomId;
   const displayRoomId = meetingCode;
 
-  const [participants, setParticipants] = useState([]);
+const [participants, setParticipants] = useState([]);
+const [participantsCount, setParticipantsCount] = useState(0);
 
-  useEffect(() => {
-    function handleExistingParticipants(data) {
-      console.log("Existing participants:", data);
-      setParticipants(data);
-    }
+useEffect(() => {
+  function handleExistingParticipants(data) {
+    console.log("Existing participants:", data);
 
-    function handleUserJoined(data) {
-      console.log("New participant:", data);
+    setParticipants((prev) => {
+      const allParticipants = [...data, user];
 
-      setParticipants((prev) => [...prev, data]);
-    }
-
-    function handleUserLeft(data) {
-      console.log("Participant left:", data);
-
-      setParticipants((prev) =>
-        prev.filter((participant) => participant.userId !== data.userId),
+      // Remove duplicates
+      return allParticipants.filter(
+        (participant, index, self) =>
+          index === self.findIndex(
+            (p) => p.userId === participant.userId
+          )
       );
-    }
+    });
+  }
 
-    socket.on("existing-participants", handleExistingParticipants);
-    socket.on("user-joined", handleUserJoined);
-    socket.on("user-left", handleUserLeft);
+  function handleUserJoined(data) {
+    console.log("New participant:", data);
 
-    return () => {
-      socket.off("existing-participants", handleExistingParticipants);
-      socket.off("user-joined", handleUserJoined);
-      socket.off("user-left", handleUserLeft);
-    };
-  }, []);
+    setParticipants((prev) => {
+      const alreadyExists = prev.some(
+        (participant) => participant.userId === data.userId
+      );
+
+      if (alreadyExists) return prev;
+
+      return [...prev, data];
+    });
+  }
+
+  function handleUserLeft(data) {
+    console.log("Participant left:", data);
+
+    setParticipants((prev) =>
+      prev.filter(
+        (participant) => participant.userId !== data.userId
+      )
+    );
+  }
+
+  socket.on("existing-participants", handleExistingParticipants);
+  socket.on("user-joined", handleUserJoined);
+  socket.on("user-left", handleUserLeft);
+
+  return () => {
+    socket.off("existing-participants", handleExistingParticipants);
+    socket.off("user-joined", handleUserJoined);
+    socket.off("user-left", handleUserLeft);
+  };
+}, [socket, user]);
+
+useEffect(() => {
+  console.log("Updated participants:", participants);
+  setParticipantsCount(participants.length)
+}, [participants]);
 
   useEffect(() => {
     if (mediaError) toast.error(mediaError);
@@ -452,8 +480,7 @@ export default function MeetingPage({ meeting }) {
               <div className="relative flex h-18 shrink-0 items-center justify-center border-t border-white/10 bg-[#101716] px-4 sm:px-8">
                 <div className="absolute left-5 hidden items-center gap-2 text-xs text-white/70 sm:flex">
                   <span className="inline-flex items-center gap-2 rounded-full border border-white/10 bg-white/4 px-3.5 py-1.5 font-medium">
-                    <span className="size-2 rounded-full bg-emerald-400" />4 in
-                    call
+                    <span className="size-2 rounded-full bg-emerald-400" />{participantsCount} in call
                   </span>
                 </div>
                 {renderMediaControls()}

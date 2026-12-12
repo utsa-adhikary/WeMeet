@@ -143,8 +143,8 @@ async function me(req, res) {
   try {
     return res.status(200).json({
       user: {
-        id: req.userId,
-        name: req.user.name,
+        userId: req.userId,
+        userName: req.user.name,
         email: req.userEmail,
       },
     });
