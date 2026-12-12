@@ -7,18 +7,14 @@ import Header from "../components/Header.jsx";
 import { useMedia } from "../contexts/MediaContext.jsx";
 import socket from "../socket/socket.js";
 
-const sampleParticipants = [
-  { name: "Maya", initials: "M", background: "bg-[#2f3b3e]" },
-  { name: "Jordan", initials: "J", background: "bg-[#2c3847]" },
-  { name: "Alex", initials: "A", background: "bg-[#433631]" },
-];
-
 export default function MeetingPage({ meeting }) {
   const { roomId } = useParams();
   const { user } = useContext(AuthContext);
 
   const videoRef = useRef(null);
   const [isCallMode, setIsCallMode] = useState(false);
+  const [focusedParticipantId, setFocusedParticipantId] = useState(null);
+  const [isParticipantPickerOpen, setIsParticipantPickerOpen] = useState(false);
   const {
     videoStream,
     isMicOn: micEnabled,
@@ -33,69 +29,57 @@ export default function MeetingPage({ meeting }) {
   const mediaReady =
     typeof navigator !== "undefined" &&
     Boolean(navigator.mediaDevices?.getUserMedia);
-  const name = user?.name?.trim() || "You";
+  const name = user?.userName?.trim() || "You";
   const meetingCode = meeting?.roomId || roomId;
   const displayRoomId = meetingCode;
 
-const [participants, setParticipants] = useState([]);
-const [participantsCount, setParticipantsCount] = useState(0);
+  const [participants, setParticipants] = useState([]);
+  const participantsCount = participants.length;
 
-useEffect(() => {
-  function handleExistingParticipants(data) {
-    console.log("Existing participants:", data);
+  useEffect(() => {
+    function handleExistingParticipants(data) {
+      console.log("Existing participants:", data);
 
-    setParticipants((prev) => {
       const allParticipants = [...data, user];
-
-      // Remove duplicates
-      return allParticipants.filter(
-        (participant, index, self) =>
-          index === self.findIndex(
-            (p) => p.userId === participant.userId
-          )
+      setParticipants(
+        allParticipants.filter(
+          (participant, index, self) =>
+            index ===
+            self.findIndex((entry) => entry.userId === participant.userId)
+        )
       );
-    });
-  }
+    }
 
-  function handleUserJoined(data) {
-    console.log("New participant:", data);
+    function handleUserJoined(data) {
+      console.log("New participant:", data);
 
-    setParticipants((prev) => {
-      const alreadyExists = prev.some(
-        (participant) => participant.userId === data.userId
+      setParticipants((prev) => {
+        const alreadyExists = prev.some(
+          (participant) => participant.userId === data.userId
+        );
+
+        return alreadyExists ? prev : [...prev, data];
+      });
+    }
+
+    function handleUserLeft(data) {
+      console.log("Participant left:", data);
+
+      setParticipants((prev) =>
+        prev.filter((participant) => participant.userId !== data.userId)
       );
+    }
 
-      if (alreadyExists) return prev;
+    socket.on("existing-participants", handleExistingParticipants);
+    socket.on("user-joined", handleUserJoined);
+    socket.on("user-left", handleUserLeft);
 
-      return [...prev, data];
-    });
-  }
-
-  function handleUserLeft(data) {
-    console.log("Participant left:", data);
-
-    setParticipants((prev) =>
-      prev.filter(
-        (participant) => participant.userId !== data.userId
-      )
-    );
-  }
-
-  socket.on("existing-participants", handleExistingParticipants);
-  socket.on("user-joined", handleUserJoined);
-  socket.on("user-left", handleUserLeft);
-
-  return () => {
-    socket.off("existing-participants", handleExistingParticipants);
-    socket.off("user-joined", handleUserJoined);
-    socket.off("user-left", handleUserLeft);
-  };
-}, [socket, user]);
-
-useEffect(() => {
-  console.log("Updated participants:", participants);
-  setParticipantsCount(participants.length)
-}, [participants]);
+    return () => {
+      socket.off("existing-participants", handleExistingParticipants);
+      socket.off("user-joined", handleUserJoined);
+      socket.off("user-left", handleUserLeft);
+    };
+  }, [user]);
 
   useEffect(() => {
     if (mediaError) toast.error(mediaError);
@@ -225,6 +209,41 @@ useEffect(() => {
     .slice(0, 2)
     .map((part) => part[0]?.toUpperCase())
     .join("");
+  const focusedParticipant =
+    participants.find(
+      (participant) => participant.userId === focusedParticipantId
+    ) ||
+    participants.find((participant) => participant.userId === user?.userId) ||
+    participants[0] ||
+    user;
+  const focusedParticipantIsLocal =
+    !focusedParticipant || focusedParticipant.userId === user?.userId;
+  const focusedParticipantName =
+    focusedParticipant?.userName?.trim() ||
+    (focusedParticipantIsLocal ? name : "Participant");
+  const focusedParticipantInitials = focusedParticipantName
+    .split(/\s+/)
+    .slice(0, 2)
+    .map((part) => part[0]?.toUpperCase())
+    .join("");
+  const hasParticipantOverflow = participantsCount > 4;
+  const otherParticipants = participants
+    .filter(
+      (participant) =>
+        participant.userId !== focusedParticipant?.userId
+    )
+    .slice(hasParticipantOverflow ? -2 : -3)
+    .reverse();
+  const participantGridClass =
+    otherParticipants.length + Number(hasParticipantOverflow) === 1
+      ? "max-w-[min(100%,360px)] grid-cols-1"
+      : otherParticipants.length + Number(hasParticipantOverflow) === 2
+        ? "max-w-[min(100%,720px)] grid-cols-2"
+        : "max-w-[min(100%,1080px)] grid-cols-3";
+
+  useEffect(() => {
+    if (videoRef.current) videoRef.current.srcObject = videoStream;
+  }, [cameraEnabled, focusedParticipantIsLocal, isCallMode, videoStream]);
 
   return (
     <div
@@ -362,11 +381,11 @@ useEffect(() => {
             <div
               className={
                 isCallMode
-                  ? "relative isolate mx-auto aspect-video max-h-[54vh] w-full flex-none overflow-hidden rounded-2xl border border-white/10 bg-[#1c2427] shadow-2xl sm:w-[58%]"
+                  ? "relative isolate mx-auto aspect-video max-h-[54vh] min-h-0 w-full flex-1 overflow-hidden rounded-2xl border border-white/10 bg-[#1c2427] shadow-2xl sm:w-[58%]"
                   : "relative isolate aspect-16/10 overflow-hidden rounded-[22px] bg-[#dce4d5]"
               }
             >
-              {cameraEnabled ? (
+              {focusedParticipantIsLocal && cameraEnabled ? (
                 <video
                   autoPlay
                   muted
@@ -384,9 +403,9 @@ useEffect(() => {
                 >
                   <div className="flex flex-col items-center gap-2.5">
                     <span className="grid size-24 place-items-center rounded-full border-4 border-white/80 bg-[#f2d4ba] text-2xl font-bold text-[#865440] shadow-[0_12px_30px_rgba(52,75,61,0.14)]">
-                      {initials}
+                      {focusedParticipantInitials}
                     </span>
-                    {!isCallMode && (
+                    {!isCallMode && focusedParticipantIsLocal && (
                       <span className="rounded-full bg-white/75 px-3 py-1 text-[11px] font-semibold text-[#2a463c] backdrop-blur-xs">
                         {cameraStatus}
                       </span>
@@ -398,23 +417,23 @@ useEffect(() => {
               <div className="absolute inset-x-0 top-0 flex items-start justify-between p-3 sm:p-4">
                 <div className="flex flex-col gap-1">
                   <span className="inline-flex items-center gap-1.5 rounded-full bg-[#111719]/80 px-3 py-1.5 text-xs font-semibold text-white backdrop-blur-xs">
-                    {isCallMode && (
+                    {isCallMode && focusedParticipantIsLocal && (
                       <span
                         className={`size-1.5 rounded-full ${
                           micEnabled ? "bg-emerald-400" : "bg-rose-400"
                         }`}
                       />
                     )}
-                    {name}
+                    {focusedParticipantIsLocal ? name : focusedParticipantName}
                   </span>
-                  {isCallMode && (
+                  {isCallMode && focusedParticipantIsLocal && (
                     <span className="pl-1.5 text-[10px] font-medium text-white/60">
                       {cameraEnabled ? "Camera on" : "Camera off"}
                     </span>
                   )}
                 </div>
 
-                {isCallMode && (
+                {isCallMode && focusedParticipantIsLocal && (
                   <span className="inline-flex items-center gap-1.5 rounded-full bg-[#111719]/80 px-3 py-1.5 text-[10px] font-medium text-white/85 backdrop-blur-xs">
                     <span
                       aria-hidden="true"
@@ -437,42 +456,61 @@ useEffect(() => {
               )}
             </div>
 
-            {isCallMode && (
+            {isCallMode && participantsCount > 1 && (
               <div
-                role="list"
+                role="group"
                 aria-label="Other participants"
-                className="mx-auto grid w-full max-w-[min(100%,920px)] shrink-0 grid-cols-3 gap-2.5 px-3 sm:gap-3.5 sm:px-6"
+                className={`mx-auto grid w-full shrink-0 gap-2.5 px-3 sm:gap-3.5 sm:px-6 ${participantGridClass}`}
               >
-                {sampleParticipants.map((participant) => (
-                  <div
-                    className={`group relative aspect-video min-w-0 overflow-hidden rounded-2xl border border-white/10 shadow-md ${participant.background}`}
-                    key={participant.name}
-                    role="listitem"
-                  >
-                    <span className="absolute inset-0 grid place-items-center">
-                      <span className="grid size-12 place-items-center rounded-full bg-white/15 text-base font-bold text-white ring-1 ring-white/15 transition group-hover:scale-105 sm:size-14 sm:text-lg">
-                        {participant.initials}
-                      </span>
-                    </span>
-                    <span className="absolute inset-x-0 bottom-0 flex items-center justify-between bg-linear-to-t from-black/80 via-black/35 to-transparent px-2.5 pb-2 pt-5 sm:px-3">
-                      <span className="truncate text-[11px] font-semibold text-white sm:text-xs">
-                        {participant.name}
-                      </span>
-                      <span
-                        aria-label="Muted"
-                        className="grid size-5 shrink-0 place-items-center rounded-full bg-black/45 text-white/80"
-                      >
-                        <span
-                          aria-hidden="true"
-                          className="material-icons"
-                          style={{ fontSize: "13px" }}
-                        >
-                          mic_off
+                {otherParticipants.map((participant) => {
+                  const participantName =
+                    participant.userName?.trim() || "Participant";
+                  const participantInitials = participantName
+                    .split(/\s+/)
+                    .slice(0, 2)
+                    .map((part) => part[0]?.toUpperCase())
+                    .join("");
+
+                  return (
+                    <button
+                      aria-label={`Focus on ${participantName}`}
+                      className="group relative aspect-video max-h-[26vh] min-w-0 overflow-hidden rounded-2xl border border-white/10 bg-[#2c3837] text-left shadow-md"
+                      key={participant.userId}
+                      onClick={() =>
+                        setFocusedParticipantId(participant.userId)
+                      }
+                      type="button"
+                    >
+                      <span className="absolute inset-0 grid place-items-center">
+                        <span className="grid size-12 place-items-center rounded-full bg-white/15 text-base font-bold text-white ring-1 ring-white/15 transition group-hover:scale-105 sm:size-14 sm:text-lg">
+                          {participantInitials}
                         </span>
                       </span>
+                      <span className="absolute inset-x-0 bottom-0 flex items-center justify-between bg-linear-to-t from-black/80 via-black/35 to-transparent px-2.5 pb-2 pt-5 sm:px-3">
+                        <span className="truncate text-[11px] font-semibold text-white sm:text-xs">
+                          {participant.userId === user?.userId
+                            ? "You"
+                            : participantName}
+                        </span>
+                      </span>
+                    </button>
+                  );
+                })}
+                {hasParticipantOverflow && (
+                  <button
+                    aria-label={`Focus on another participant. ${participantsCount - 3} more participants`}
+                    className="flex aspect-video max-h-[26vh] min-w-0 flex-col items-center justify-center gap-1 overflow-hidden rounded-2xl border border-dashed border-white/20 bg-[#202a28] text-white/85 transition hover:bg-[#2c3837]"
+                    onClick={() => setIsParticipantPickerOpen(true)}
+                    type="button"
+                  >
+                    <span className="text-xl font-semibold">
+                      +{participantsCount - 3}
                     </span>
-                  </div>
-                ))}
+                    <span className="text-[10px] font-medium text-white/60 sm:text-xs">
+                      more
+                    </span>
+                  </button>
+                )}
               </div>
             )}
 
@@ -484,6 +522,53 @@ useEffect(() => {
                   </span>
                 </div>
                 {renderMediaControls()}
+                {participantsCount > 3 && isParticipantPickerOpen && (
+                  <div
+                    aria-label="Choose participant to focus"
+                    className="absolute bottom-full right-5 mb-3 max-h-64 w-56 overflow-y-auto rounded-xl border border-white/10 bg-[#202a28] p-1.5 shadow-xl"
+                    role="listbox"
+                  >
+                    {participants.map((participant) => {
+                      const participantName =
+                        participant.userName?.trim() || "Participant";
+                      const isFocused =
+                        participant.userId === focusedParticipant?.userId;
+
+                      return (
+                        <button
+                          aria-selected={isFocused}
+                          className={`flex w-full items-center justify-between rounded-lg px-3 py-2.5 text-left text-sm transition ${
+                            isFocused
+                              ? "bg-emerald-500/15 text-emerald-200"
+                              : "text-white/80 hover:bg-white/10"
+                          }`}
+                          key={participant.userId}
+                          onClick={() => {
+                            setFocusedParticipantId(participant.userId);
+                            setIsParticipantPickerOpen(false);
+                          }}
+                          role="option"
+                          type="button"
+                        >
+                          <span className="truncate">
+                            {participant.userId === user?.userId
+                              ? "You"
+                              : participantName}
+                          </span>
+                          {isFocused && (
+                            <span
+                              aria-hidden="true"
+                              className="material-icons ml-2"
+                              style={{ fontSize: "16px" }}
+                            >
+                              check
+                            </span>
+                          )}
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
               </div>
             )}
           </div>

@@ -25,7 +25,7 @@ export default function Header() {
               >
                 account_circle
               </span>
-              <span>{user?.name || "Account"}</span>
+              <span>{user?.userName || "Account"}</span>
             </div>
           ) : (
             <>
