@@ -1,4 +1,4 @@
-import { useContext, useEffect, useRef, useState } from "react";
+import { useContext, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import toast from "react-hot-toast";
 import copyText from "../utils/copyText.js";
@@ -7,14 +7,148 @@ import Header from "../components/Header.jsx";
 import { useMedia } from "../contexts/MediaContext.jsx";
 import socket from "../socket/socket.js";
 
+function getInitials(name = "Participant") {
+  return name
+    .trim()
+    .split(/\s+/)
+    .slice(0, 2)
+    .map((part) => part[0]?.toUpperCase())
+    .join("");
+}
+
+function ParticipantTile({
+  participant,
+  isLocal,
+  isFocused,
+  isSpotlightMain = false,
+  stream,
+  cameraEnabled,
+  micEnabled,
+  cameraStatus,
+  isCallMode,
+  onFocus,
+}) {
+  const videoRef = useRef(null);
+  const displayName = isLocal
+    ? participant?.userName?.trim() || "You"
+    : participant?.userName?.trim() || "Participant";
+  const initials = getInitials(displayName);
+  const hasVideo = Boolean(stream && cameraEnabled);
+
+  useEffect(() => {
+    if (videoRef.current) {
+      videoRef.current.srcObject = hasVideo ? stream : null;
+    }
+  }, [hasVideo, stream]);
+
+  return (
+    <div
+      onClick={onFocus}
+      role={onFocus ? "button" : undefined}
+      tabIndex={onFocus ? 0 : undefined}
+      onKeyDown={(e) => {
+        if (onFocus && (e.key === "Enter" || e.key === " ")) {
+          e.preventDefault();
+          onFocus();
+        }
+      }}
+      aria-label={onFocus ? `Focus on ${displayName}` : undefined}
+      className={`group relative isolate overflow-hidden border border-white/10 bg-[#1c2427] transition-all duration-200 ${
+        isSpotlightMain
+          ? "h-full w-full rounded-2xl shadow-2xl"
+          : "h-full w-full rounded-2xl shadow-md"
+      } ${onFocus ? "cursor-pointer hover:border-emerald-400/40" : ""}`}
+    >
+      {hasVideo ? (
+        <video
+          ref={videoRef}
+          autoPlay
+          muted={isLocal}
+          playsInline
+          className={`absolute inset-0 size-full object-cover ${
+            isLocal ? "-scale-x-100" : ""
+          }`}
+        />
+      ) : (
+        <div
+          className={`absolute inset-0 grid place-items-center ${
+            isCallMode
+              ? "bg-[radial-gradient(circle_at_50%_40%,#2b363a,#181f22_72%)]"
+              : "bg-[radial-gradient(circle_at_50%_38%,#e5f0e4,#c7d8c5_75%)]"
+          }`}
+        >
+          <div className="flex flex-col items-center gap-2.5">
+            <span
+              className={`grid place-items-center rounded-full font-bold transition-transform duration-200 ${
+                onFocus ? "group-hover:scale-105" : ""
+              } ${
+                isSpotlightMain || !isCallMode
+                  ? "size-20 border-4 border-white/80 bg-[#f2d4ba] text-xl text-[#865440] shadow-[0_12px_30px_rgba(52,75,61,0.14)] sm:size-24 sm:text-2xl"
+                  : "size-12 bg-white/15 text-base text-white ring-1 ring-white/15 sm:size-14 sm:text-lg"
+              }`}
+            >
+              {initials}
+            </span>
+            {!isCallMode && isLocal && (
+              <span className="rounded-full bg-white/75 px-3 py-1 text-[11px] font-semibold text-[#2a463c] backdrop-blur-xs">
+                {cameraStatus}
+              </span>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* Top Overlay: Name & Mic Status */}
+      <div className="absolute inset-x-0 top-0 flex items-start justify-between p-2.5 sm:p-3.5">
+        <span className="inline-flex max-w-[75%] items-center gap-1.5 rounded-full bg-[#111719]/80 px-3 py-1 text-xs font-semibold text-white backdrop-blur-xs">
+          {isCallMode && (
+            <span
+              className={`size-1.5 shrink-0 rounded-full ${
+                micEnabled ? "bg-emerald-400" : "bg-rose-400"
+              }`}
+            />
+          )}
+          <span className="truncate">
+            {isLocal && isCallMode ? `${displayName} (You)` : displayName}
+          </span>
+        </span>
+
+        {isCallMode && (
+          <div className="flex items-center gap-1.5">
+            {isFocused && (
+              <span className="hidden rounded-full bg-emerald-500/20 px-2.5 py-1 text-[10px] font-semibold text-emerald-300 ring-1 ring-emerald-400/30 sm:inline-block">
+                Pinned
+              </span>
+            )}
+            <span
+              title={micEnabled ? "Mic on" : "Mic off"}
+              className="grid size-7 place-items-center rounded-full bg-[#111719]/80 text-white/85 backdrop-blur-xs"
+            >
+              <span
+                aria-hidden="true"
+                className="material-icons"
+                style={{ fontSize: "14px" }}
+              >
+                {micEnabled ? "mic" : "mic_off"}
+              </span>
+            </span>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
 export default function MeetingPage({ meeting }) {
   const { roomId } = useParams();
   const { user } = useContext(AuthContext);
 
-  const videoRef = useRef(null);
   const [isCallMode, setIsCallMode] = useState(false);
+  const [layoutMode, setLayoutMode] = useState("grid"); // "grid" | "spotlight"
   const [focusedParticipantId, setFocusedParticipantId] = useState(null);
   const [isParticipantPickerOpen, setIsParticipantPickerOpen] = useState(false);
+  const pickerRef = useRef(null);
+
   const {
     videoStream,
     isMicOn: micEnabled,
@@ -26,6 +160,7 @@ export default function MeetingPage({ meeting }) {
     toggleCamera,
     toggleMic,
   } = useMedia();
+
   const mediaReady =
     typeof navigator !== "undefined" &&
     Boolean(navigator.mediaDevices?.getUserMedia);
@@ -34,39 +169,47 @@ export default function MeetingPage({ meeting }) {
   const displayRoomId = meetingCode;
 
   const [participants, setParticipants] = useState([]);
+  // Placeholder map for remote WebRTC streams: { [userId]: MediaStream }
+  const [remoteStreams] = useState({});
+
   const participantsCount = participants.length;
+
+  // Close overflow picker on outside click
+  useEffect(() => {
+    if (!isParticipantPickerOpen) return;
+    function handleClickOutside(e) {
+      if (pickerRef.current && !pickerRef.current.contains(e.target)) {
+        setIsParticipantPickerOpen(false);
+      }
+    }
+    document.addEventListener("mousedown", handleClickOutside);
+    return () => document.removeEventListener("mousedown", handleClickOutside);
+  }, [isParticipantPickerOpen]);
 
   useEffect(() => {
     function handleExistingParticipants(data) {
-      console.log("Existing participants:", data);
-
-      const allParticipants = [...data, user];
-      setParticipants(
-        allParticipants.filter(
-          (participant, index, self) =>
-            index ===
-            self.findIndex((entry) => entry.userId === participant.userId)
-        )
+      const allParticipants = [...data, user].filter(Boolean);
+      const unique = allParticipants.filter(
+        (participant, index, self) =>
+          index ===
+          self.findIndex((entry) => entry.userId === participant.userId)
       );
+      setParticipants(unique);
     }
 
     function handleUserJoined(data) {
-      console.log("New participant:", data);
-
       setParticipants((prev) => {
-        const alreadyExists = prev.some(
-          (participant) => participant.userId === data.userId
-        );
-
-        return alreadyExists ? prev : [...prev, data];
+        if (prev.some((p) => p.userId === data.userId)) return prev;
+        return [...prev, data];
       });
     }
 
     function handleUserLeft(data) {
-      console.log("Participant left:", data);
-
       setParticipants((prev) =>
         prev.filter((participant) => participant.userId !== data.userId)
+      );
+      setFocusedParticipantId((prevId) =>
+        prevId === data.userId ? null : prevId
       );
     }
 
@@ -85,7 +228,6 @@ export default function MeetingPage({ meeting }) {
     if (mediaError) toast.error(mediaError);
   }, [mediaError]);
 
-  // Join meeting
   function joinMeeting() {
     if (socket.connected) {
       socket.emit("join-room", { meetingCode, user });
@@ -108,6 +250,72 @@ export default function MeetingPage({ meeting }) {
   function leaveMeeting() {
     socket.disconnect();
     setIsCallMode(false);
+    setParticipants([]);
+    setFocusedParticipantId(null);
+    setIsParticipantPickerOpen(false);
+  }
+
+  function handleSelectFocus(participantId) {
+    setFocusedParticipantId(participantId);
+    setLayoutMode("spotlight");
+    setIsParticipantPickerOpen(false);
+  }
+
+  // Determine who should be spotlighted when in Spotlight mode:
+  // 1. Explicitly pinned participant
+  // 2. If 2 people in call, default to the remote guest (not yourself)
+  // 3. Fallback to first available participant or local user
+  const focusedParticipant = useMemo(() => {
+    if (focusedParticipantId) {
+      const pinned = participants.find(
+        (p) => p.userId === focusedParticipantId
+      );
+      if (pinned) return pinned;
+    }
+    if (participants.length === 2) {
+      const remote = participants.find((p) => p.userId !== user?.userId);
+      if (remote) return remote;
+    }
+    return (
+      participants.find((p) => p.userId === user?.userId) ||
+      participants[0] ||
+      user
+    );
+  }, [focusedParticipantId, participants, user]);
+
+  // Stable ordering for filmstrip (keeps order consistent instead of jumping)
+  const filmstripParticipants = useMemo(() => {
+    return participants.filter(
+      (p) => p.userId !== focusedParticipant?.userId
+    );
+  }, [participants, focusedParticipant]);
+
+  const maxVisibleStripTiles = 3;
+  const hasParticipantOverflow =
+    filmstripParticipants.length > maxVisibleStripTiles;
+  const visibleStripParticipants = hasParticipantOverflow
+    ? filmstripParticipants.slice(0, maxVisibleStripTiles - 1)
+    : filmstripParticipants;
+  const overflowCount =
+    filmstripParticipants.length - visibleStripParticipants.length;
+
+  // Responsive grid columns for Gallery Grid mode
+  const galleryGridClass = useMemo(() => {
+    if (participantsCount <= 1) return "grid-cols-1 max-w-4xl";
+    if (participantsCount === 2) return "grid-cols-1 sm:grid-cols-2 max-w-6xl";
+    if (participantsCount <= 4) return "grid-cols-2 max-w-5xl";
+    if (participantsCount <= 6) return "grid-cols-2 lg:grid-cols-3 max-w-6xl";
+    return "grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 max-w-7xl";
+  }, [participantsCount]);
+
+  function getMediaPropsForParticipant(participant) {
+    const isLocal = !participant || participant.userId === user?.userId;
+    return {
+      isLocal,
+      stream: isLocal ? videoStream : remoteStreams[participant.userId] || null,
+      cameraEnabled: isLocal ? cameraEnabled : Boolean(participant?.cameraOn),
+      micEnabled: isLocal ? micEnabled : Boolean(participant?.micOn),
+    };
   }
 
   function renderMediaControls() {
@@ -203,47 +411,7 @@ export default function MeetingPage({ meeting }) {
     typeof window === "undefined"
       ? ""
       : `${window.location.origin}/meeting/${roomId}`;
-  const initials = name
-    .trim()
-    .split(/\s+/)
-    .slice(0, 2)
-    .map((part) => part[0]?.toUpperCase())
-    .join("");
-  const focusedParticipant =
-    participants.find(
-      (participant) => participant.userId === focusedParticipantId
-    ) ||
-    participants.find((participant) => participant.userId === user?.userId) ||
-    participants[0] ||
-    user;
-  const focusedParticipantIsLocal =
-    !focusedParticipant || focusedParticipant.userId === user?.userId;
-  const focusedParticipantName =
-    focusedParticipant?.userName?.trim() ||
-    (focusedParticipantIsLocal ? name : "Participant");
-  const focusedParticipantInitials = focusedParticipantName
-    .split(/\s+/)
-    .slice(0, 2)
-    .map((part) => part[0]?.toUpperCase())
-    .join("");
-  const hasParticipantOverflow = participantsCount > 4;
-  const otherParticipants = participants
-    .filter(
-      (participant) =>
-        participant.userId !== focusedParticipant?.userId
-    )
-    .slice(hasParticipantOverflow ? -2 : -3)
-    .reverse();
-  const participantGridClass =
-    otherParticipants.length + Number(hasParticipantOverflow) === 1
-      ? "max-w-[min(100%,360px)] grid-cols-1"
-      : otherParticipants.length + Number(hasParticipantOverflow) === 2
-        ? "max-w-[min(100%,720px)] grid-cols-2"
-        : "max-w-[min(100%,1080px)] grid-cols-3";
-
-  useEffect(() => {
-    if (videoRef.current) videoRef.current.srcObject = videoStream;
-  }, [cameraEnabled, focusedParticipantIsLocal, isCallMode, videoStream]);
+  const initials = getInitials(name);
 
   return (
     <div
@@ -261,7 +429,7 @@ export default function MeetingPage({ meeting }) {
       )}
 
       {isCallMode ? (
-        <header className="relative z-10 flex h-16 w-full items-center justify-between border-b border-white/10 bg-[#121918]/95 px-5 backdrop-blur sm:px-8">
+        <header className="relative z-10 flex h-16 w-full items-center justify-between border-b border-white/10 bg-[#121918]/95 px-4 backdrop-blur sm:px-8">
           <div className="flex items-center gap-3">
             <Link
               aria-label="WeMeet home"
@@ -277,6 +445,56 @@ export default function MeetingPage({ meeting }) {
           </div>
 
           <div className="flex items-center gap-2">
+            {/* Layout Mode Toggle (shown when multiple users are in call) */}
+            {participantsCount > 1 && (
+              <div
+                role="group"
+                aria-label="Layout view"
+                className="flex items-center rounded-xl border border-white/10 bg-white/4 p-1"
+              >
+                <button
+                  type="button"
+                  onClick={() => setLayoutMode("grid")}
+                  aria-pressed={layoutMode === "grid"}
+                  title="Gallery Grid view"
+                  className={`inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-xs font-medium transition ${
+                    layoutMode === "grid"
+                      ? "bg-white/15 text-white shadow-xs"
+                      : "text-white/60 hover:text-white"
+                  }`}
+                >
+                  <span
+                    aria-hidden="true"
+                    className="material-icons"
+                    style={{ fontSize: "15px" }}
+                  >
+                    grid_view
+                  </span>
+                  <span className="hidden md:inline">Grid</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setLayoutMode("spotlight")}
+                  aria-pressed={layoutMode === "spotlight"}
+                  title="Spotlight view"
+                  className={`inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-xs font-medium transition ${
+                    layoutMode === "spotlight"
+                      ? "bg-white/15 text-white shadow-xs"
+                      : "text-white/60 hover:text-white"
+                  }`}
+                >
+                  <span
+                    aria-hidden="true"
+                    className="material-icons"
+                    style={{ fontSize: "15px" }}
+                  >
+                    view_sidebar
+                  </span>
+                  <span className="hidden md:inline">Spotlight</span>
+                </button>
+              </div>
+            )}
+
             <div className="flex items-center gap-2 rounded-xl border border-white/10 bg-white/4 px-3 py-1.5">
               <span
                 aria-hidden="true"
@@ -284,9 +502,6 @@ export default function MeetingPage({ meeting }) {
                 style={{ fontSize: "15px" }}
               >
                 lock
-              </span>
-              <span className="hidden text-xs text-white/55 sm:inline">
-                Code
               </span>
               <span className="font-mono text-xs font-semibold tracking-wider text-white">
                 {displayRoomId}
@@ -308,6 +523,7 @@ export default function MeetingPage({ meeting }) {
                 </span>
               </button>
             </div>
+
             <button
               aria-label="Copy meeting link"
               className="inline-flex h-10 shrink-0 items-center gap-1.5 rounded-xl border border-white/10 bg-white/4 px-2.5 text-white/75 transition hover:bg-white/10 hover:text-white"
@@ -371,188 +587,163 @@ export default function MeetingPage({ meeting }) {
             </div>
           )}
 
-          <div
-            className={
-              isCallMode
-                ? "flex h-full min-h-0 w-full flex-col justify-between gap-3 overflow-hidden bg-[#121918] pt-3 sm:pt-4"
-                : "relative overflow-hidden rounded-[30px] border border-white/80 bg-[#173b32] p-2.5 shadow-[0_24px_70px_rgba(23,59,50,0.16)] ring-1 ring-[#173b32]/10 sm:p-3"
-            }
-          >
-            <div
-              className={
-                isCallMode
-                  ? "relative isolate mx-auto aspect-video max-h-[54vh] min-h-0 w-full flex-1 overflow-hidden rounded-2xl border border-white/10 bg-[#1c2427] shadow-2xl sm:w-[58%]"
-                  : "relative isolate aspect-16/10 overflow-hidden rounded-[22px] bg-[#dce4d5]"
-              }
-            >
-              {focusedParticipantIsLocal && cameraEnabled ? (
-                <video
-                  autoPlay
-                  muted
-                  playsInline
-                  ref={videoRef}
-                  className="absolute inset-0 size-full -scale-x-100 object-cover"
+          {/* PRE-JOIN LOBBY PREVIEW */}
+          {!isCallMode ? (
+            <div className="relative overflow-hidden rounded-[30px] border border-white/80 bg-[#173b32] p-2.5 shadow-[0_24px_70px_rgba(23,59,50,0.16)] ring-1 ring-[#173b32]/10 sm:p-3">
+              <div className="relative isolate aspect-16/10 overflow-hidden rounded-[22px] bg-[#dce4d5]">
+                <ParticipantTile
+                  participant={user}
+                  isLocal={true}
+                  isCallMode={false}
+                  stream={videoStream}
+                  cameraEnabled={cameraEnabled}
+                  micEnabled={micEnabled}
+                  cameraStatus={cameraStatus}
                 />
-              ) : (
-                <div
-                  className={`absolute inset-0 grid place-items-center ${
-                    isCallMode
-                      ? "bg-[radial-gradient(circle_at_50%_40%,#2b363a,#181f22_72%)]"
-                      : "bg-[radial-gradient(circle_at_50%_38%,#e5f0e4,#c7d8c5_75%)]"
-                  }`}
-                >
-                  <div className="flex flex-col items-center gap-2.5">
-                    <span className="grid size-24 place-items-center rounded-full border-4 border-white/80 bg-[#f2d4ba] text-2xl font-bold text-[#865440] shadow-[0_12px_30px_rgba(52,75,61,0.14)]">
-                      {focusedParticipantInitials}
-                    </span>
-                    {!isCallMode && focusedParticipantIsLocal && (
-                      <span className="rounded-full bg-white/75 px-3 py-1 text-[11px] font-semibold text-[#2a463c] backdrop-blur-xs">
-                        {cameraStatus}
-                      </span>
-                    )}
-                  </div>
-                </div>
-              )}
-
-              <div className="absolute inset-x-0 top-0 flex items-start justify-between p-3 sm:p-4">
-                <div className="flex flex-col gap-1">
-                  <span className="inline-flex items-center gap-1.5 rounded-full bg-[#111719]/80 px-3 py-1.5 text-xs font-semibold text-white backdrop-blur-xs">
-                    {isCallMode && focusedParticipantIsLocal && (
-                      <span
-                        className={`size-1.5 rounded-full ${
-                          micEnabled ? "bg-emerald-400" : "bg-rose-400"
-                        }`}
-                      />
-                    )}
-                    {focusedParticipantIsLocal ? name : focusedParticipantName}
-                  </span>
-                  {isCallMode && focusedParticipantIsLocal && (
-                    <span className="pl-1.5 text-[10px] font-medium text-white/60">
-                      {cameraEnabled ? "Camera on" : "Camera off"}
-                    </span>
-                  )}
-                </div>
-
-                {isCallMode && focusedParticipantIsLocal && (
-                  <span className="inline-flex items-center gap-1.5 rounded-full bg-[#111719]/80 px-3 py-1.5 text-[10px] font-medium text-white/85 backdrop-blur-xs">
-                    <span
-                      aria-hidden="true"
-                      className="material-icons"
-                      style={{ fontSize: "14px" }}
-                    >
-                      {micEnabled ? "mic" : "mic_off"}
-                    </span>
-                    {micEnabled ? "Mic on" : "Mic off"}
-                  </span>
-                )}
-              </div>
-
-              {!isCallMode && (
                 <div className="absolute inset-x-3 bottom-3 flex justify-center sm:bottom-4">
                   <div className="rounded-full bg-[#102922]/55 px-3 py-2 backdrop-blur-md ring-1 ring-white/15">
                     {renderMediaControls()}
                   </div>
                 </div>
-              )}
-            </div>
-
-            {isCallMode && participantsCount > 1 && (
-              <div
-                role="group"
-                aria-label="Other participants"
-                className={`mx-auto grid w-full shrink-0 gap-2.5 px-3 sm:gap-3.5 sm:px-6 ${participantGridClass}`}
-              >
-                {otherParticipants.map((participant) => {
-                  const participantName =
-                    participant.userName?.trim() || "Participant";
-                  const participantInitials = participantName
-                    .split(/\s+/)
-                    .slice(0, 2)
-                    .map((part) => part[0]?.toUpperCase())
-                    .join("");
-
-                  return (
-                    <button
-                      aria-label={`Focus on ${participantName}`}
-                      className="group relative aspect-video max-h-[26vh] min-w-0 overflow-hidden rounded-2xl border border-white/10 bg-[#2c3837] text-left shadow-md"
-                      key={participant.userId}
-                      onClick={() =>
-                        setFocusedParticipantId(participant.userId)
-                      }
-                      type="button"
-                    >
-                      <span className="absolute inset-0 grid place-items-center">
-                        <span className="grid size-12 place-items-center rounded-full bg-white/15 text-base font-bold text-white ring-1 ring-white/15 transition group-hover:scale-105 sm:size-14 sm:text-lg">
-                          {participantInitials}
-                        </span>
-                      </span>
-                      <span className="absolute inset-x-0 bottom-0 flex items-center justify-between bg-linear-to-t from-black/80 via-black/35 to-transparent px-2.5 pb-2 pt-5 sm:px-3">
-                        <span className="truncate text-[11px] font-semibold text-white sm:text-xs">
-                          {participant.userId === user?.userId
-                            ? "You"
-                            : participantName}
-                        </span>
-                      </span>
-                    </button>
-                  );
-                })}
-                {hasParticipantOverflow && (
-                  <button
-                    aria-label={`Focus on another participant. ${participantsCount - 3} more participants`}
-                    className="flex aspect-video max-h-[26vh] min-w-0 flex-col items-center justify-center gap-1 overflow-hidden rounded-2xl border border-dashed border-white/20 bg-[#202a28] text-white/85 transition hover:bg-[#2c3837]"
-                    onClick={() => setIsParticipantPickerOpen(true)}
-                    type="button"
-                  >
-                    <span className="text-xl font-semibold">
-                      +{participantsCount - 3}
-                    </span>
-                    <span className="text-[10px] font-medium text-white/60 sm:text-xs">
-                      more
-                    </span>
-                  </button>
-                )}
               </div>
-            )}
+            </div>
+          ) : (
+            /* LIVE CALL STAGE */
+            <div className="flex h-full min-h-0 w-full flex-col justify-between bg-[#121918]">
+              {layoutMode === "grid" || participantsCount <= 1 ? (
+                /* GALLERY GRID VIEW */
+                <div className="flex min-h-0 flex-1 items-center justify-center p-3 sm:p-5">
+                  <div
+                    className={`grid h-full max-h-full w-full place-content-center gap-3 sm:gap-4 ${galleryGridClass}`}
+                  >
+                    {(participantsCount > 0 ? participants : [user]).map(
+                      (participant) => {
+                        const mediaProps =
+                          getMediaPropsForParticipant(participant);
+                        return (
+                          <div
+                            key={participant?.userId || "local"}
+                            className="aspect-video w-full min-h-0"
+                          >
+                            <ParticipantTile
+                              participant={participant}
+                              isCallMode={true}
+                              isFocused={
+                                focusedParticipantId === participant?.userId
+                              }
+                              onFocus={
+                                participantsCount > 1
+                                  ? () => handleSelectFocus(participant?.userId)
+                                  : undefined
+                              }
+                              {...mediaProps}
+                            />
+                          </div>
+                        );
+                      }
+                    )}
+                  </div>
+                </div>
+              ) : (
+                /* SPOTLIGHT + FILMSTRIP VIEW */
+                <div className="flex min-h-0 flex-1 flex-col justify-center gap-3 p-3 sm:p-5">
+                  <div className="mx-auto aspect-video max-h-[56vh] min-h-0 w-full max-w-4xl flex-1">
+                    <ParticipantTile
+                      participant={focusedParticipant}
+                      isCallMode={true}
+                      isSpotlightMain={true}
+                      isFocused={Boolean(focusedParticipantId)}
+                      {...getMediaPropsForParticipant(focusedParticipant)}
+                    />
+                  </div>
 
-            {isCallMode && (
+                  {filmstripParticipants.length > 0 && (
+                    <div
+                      role="group"
+                      aria-label="Other participants"
+                      className="mx-auto grid h-28 w-full max-w-4xl shrink-0 grid-cols-3 gap-2.5 sm:h-36 sm:gap-3.5"
+                    >
+                      {visibleStripParticipants.map((participant) => (
+                        <ParticipantTile
+                          key={participant.userId}
+                          participant={participant}
+                          isCallMode={true}
+                          onFocus={() => handleSelectFocus(participant.userId)}
+                          {...getMediaPropsForParticipant(participant)}
+                        />
+                      ))}
+
+                      {hasParticipantOverflow && (
+                        <button
+                          aria-label={`Show ${overflowCount} more participants`}
+                          className="flex h-full w-full flex-col items-center justify-center gap-1 rounded-2xl border border-dashed border-white/20 bg-[#202a28] text-white/85 transition hover:bg-[#2c3837]"
+                          onClick={() => setIsParticipantPickerOpen(true)}
+                          type="button"
+                        >
+                          <span className="text-xl font-semibold">
+                            +{overflowCount}
+                          </span>
+                          <span className="text-[10px] font-medium text-white/60 sm:text-xs">
+                            more
+                          </span>
+                        </button>
+                      )}
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {/* BOTTOM CALL BAR */}
               <div className="relative flex h-18 shrink-0 items-center justify-center border-t border-white/10 bg-[#101716] px-4 sm:px-8">
                 <div className="absolute left-5 hidden items-center gap-2 text-xs text-white/70 sm:flex">
-                  <span className="inline-flex items-center gap-2 rounded-full border border-white/10 bg-white/4 px-3.5 py-1.5 font-medium">
-                    <span className="size-2 rounded-full bg-emerald-400" />{participantsCount} in call
-                  </span>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      participantsCount > 1 &&
+                      setIsParticipantPickerOpen((prev) => !prev)
+                    }
+                    className="inline-flex items-center gap-2 rounded-full border border-white/10 bg-white/4 px-3.5 py-1.5 font-medium transition hover:bg-white/10"
+                  >
+                    <span className="size-2 rounded-full bg-emerald-400" />
+                    {participantsCount} in call
+                  </button>
                 </div>
+
                 {renderMediaControls()}
-                {participantsCount > 3 && isParticipantPickerOpen && (
+
+                {participantsCount > 1 && isParticipantPickerOpen && (
                   <div
+                    ref={pickerRef}
                     aria-label="Choose participant to focus"
-                    className="absolute bottom-full right-5 mb-3 max-h-64 w-56 overflow-y-auto rounded-xl border border-white/10 bg-[#202a28] p-1.5 shadow-xl"
+                    className="absolute bottom-full right-5 mb-3 max-h-64 w-60 overflow-y-auto rounded-xl border border-white/10 bg-[#202a28] p-1.5 shadow-xl"
                     role="listbox"
                   >
+                    <div className="px-3 py-1.5 text-[10px] font-bold uppercase tracking-wider text-white/45">
+                      Participants ({participantsCount})
+                    </div>
                     {participants.map((participant) => {
                       const participantName =
                         participant.userName?.trim() || "Participant";
                       const isFocused =
+                        layoutMode === "spotlight" &&
                         participant.userId === focusedParticipant?.userId;
 
                       return (
                         <button
                           aria-selected={isFocused}
-                          className={`flex w-full items-center justify-between rounded-lg px-3 py-2.5 text-left text-sm transition ${
+                          className={`flex w-full items-center justify-between rounded-lg px-3 py-2 text-left text-sm transition ${
                             isFocused
                               ? "bg-emerald-500/15 text-emerald-200"
                               : "text-white/80 hover:bg-white/10"
                           }`}
                           key={participant.userId}
-                          onClick={() => {
-                            setFocusedParticipantId(participant.userId);
-                            setIsParticipantPickerOpen(false);
-                          }}
+                          onClick={() => handleSelectFocus(participant.userId)}
                           role="option"
                           type="button"
                         >
                           <span className="truncate">
                             {participant.userId === user?.userId
-                              ? "You"
+                              ? `${participantName} (You)`
                               : participantName}
                           </span>
                           {isFocused && (
@@ -570,10 +761,11 @@ export default function MeetingPage({ meeting }) {
                   </div>
                 )}
               </div>
-            )}
-          </div>
+            </div>
+          )}
         </section>
 
+        {/* RIGHT SIDEBAR (LOBBY ONLY) */}
         <aside
           aria-label="Meeting join details"
           className={`w-full rounded-[28px] border border-[#e3e8de] bg-white/95 p-5 shadow-[0_18px_55px_rgba(23,59,50,0.08)] backdrop-blur-xs sm:p-7 ${

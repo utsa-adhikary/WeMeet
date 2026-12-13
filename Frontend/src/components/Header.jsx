@@ -4,6 +4,7 @@ import AuthContext from "../contexts/AuthContext.jsx";
 
 export default function Header() {
   const { logined, user } = useContext(AuthContext);
+  const userName = user?.userName?.trim() || user?.name?.trim();
 
   return (
     <header className="relative z-10 w-full shrink-0 bg-cream">
@@ -15,7 +16,10 @@ export default function Header() {
         >
           WeMeet
         </Link>
-        <nav aria-label="Account navigation" className="flex items-center gap-2">
+        <nav
+          aria-label="Account navigation"
+          className="flex items-center gap-2"
+        >
           {logined ? (
             <div className="inline-flex min-h-11 items-center gap-2 rounded-lg px-3 text-sm font-semibold text-ink">
               <span
@@ -25,7 +29,9 @@ export default function Header() {
               >
                 account_circle
               </span>
-              <span>{user?.userName || "Account"}</span>
+              <span className="max-w-32 truncate" title={userName || "Account"}>
+                {userName || "Account"}
+              </span>
             </div>
           ) : (
             <>
