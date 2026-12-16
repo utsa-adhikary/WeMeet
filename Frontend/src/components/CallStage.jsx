@@ -1,0 +1,92 @@
+import { useEffect, useState } from "react";
+import { useMedia } from "../contexts/MediaContext.jsx";
+import ParticipantTile from "./ParticipantTile.jsx";
+import MediaControls from "./MediaControlls.jsx";
+
+export default function CallStage({ user, remoteParticipant, onLeave }) {
+  const [isSwapped, setIsSwapped] = useState(false); // true = you are the big tile
+  const {
+    videoStream,
+    isMicOn: micEnabled,
+    isCameraOn: cameraEnabled,
+  } = useMedia();
+
+  // Reset the swap when the other person leaves or changes
+  useEffect(() => {
+    setIsSwapped(false);
+  }, [remoteParticipant?.userId]);
+
+  const localTileProps = {
+    participant: user,
+    isLocal: true,
+    isCallMode: true,
+    stream: videoStream,
+    cameraEnabled,
+    micEnabled,
+  };
+
+  const remoteTileProps = remoteParticipant && {
+    participant: remoteParticipant,
+    isLocal: false,
+    isCallMode: true,
+    stream: null, // no remote media without a connection
+    cameraEnabled: false,
+    micEnabled: Boolean(remoteParticipant.micOn),
+  };
+
+  // Alone: you fill the stage. With a guest: one big tile, one small tile.
+  const mainTileProps =
+    remoteTileProps && !isSwapped ? remoteTileProps : localTileProps;
+  const cornerTileProps = remoteTileProps
+    ? isSwapped
+      ? remoteTileProps
+      : localTileProps
+    : null;
+
+  return (
+    <div className="flex h-full min-h-0 w-full flex-col bg-[#121918]">
+      <div className="min-h-0 flex-1 p-3 sm:p-5">
+        <div className="relative mx-auto h-full w-full max-w-6xl">
+          <ParticipantTile
+            key={mainTileProps.isLocal ? "local" : "remote"}
+            isMain
+            {...mainTileProps}
+          />
+
+          {cornerTileProps ? (
+            <div className="absolute bottom-3 right-3 aspect-3/4 w-28 sm:bottom-4 sm:right-4 sm:aspect-video sm:w-64">
+              <ParticipantTile
+                key={cornerTileProps.isLocal ? "local" : "remote"}
+                onSelect={() => setIsSwapped((prev) => !prev)}
+                {...cornerTileProps}
+              />
+            </div>
+          ) : (
+            <div
+              role="status"
+              className="absolute inset-x-0 bottom-4 flex justify-center px-3"
+            >
+              <span className="rounded-full bg-[#111719]/85 px-4 py-2 text-xs font-medium text-white/85 backdrop-blur-xs">
+                Waiting for the other person to join…
+              </span>
+            </div>
+          )}
+        </div>
+      </div>
+
+      {/* Bottom call bar */}
+      <div className="relative flex h-18 shrink-0 items-center justify-center border-t border-white/10 bg-[#101716] px-4 sm:px-8">
+        <div className="absolute left-5 hidden items-center gap-2 rounded-full border border-white/10 bg-white/4 px-3.5 py-1.5 text-xs font-medium text-white/70 sm:flex">
+          <span
+            className={`size-2 rounded-full ${
+              remoteParticipant ? "bg-emerald-400" : "bg-amber-400"
+            }`}
+          />
+          {remoteParticipant ? "Connected" : "Waiting"}
+        </div>
+
+        <MediaControls isCallMode onLeave={onLeave} />
+      </div>
+    </div>
+  );
+}

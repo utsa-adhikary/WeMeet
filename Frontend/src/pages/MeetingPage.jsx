@@ -1,132 +1,16 @@
 import { useContext, useEffect, useRef, useState } from "react";
-import { Link, useParams } from "react-router-dom";
+import { useParams } from "react-router-dom";
 import toast from "react-hot-toast";
-import copyText from "../utils/copyText.js";
 import AuthContext from "../contexts/AuthContext.jsx";
 import Header from "../components/Header.jsx";
 import { useMedia } from "../contexts/MediaContext.jsx";
 import socket from "../socket/socket.js";
-
-function getInitials(name = "Participant") {
-  return name
-    .trim()
-    .split(/\s+/)
-    .slice(0, 2)
-    .map((part) => part[0]?.toUpperCase())
-    .join("");
-}
-
-function ParticipantTile({
-  participant,
-  isLocal,
-  isMain = false,
-  stream,
-  cameraEnabled,
-  micEnabled,
-  cameraStatus,
-  isCallMode,
-  onSelect,
-}) {
-  const videoRef = useRef(null);
-  const displayName =
-    participant?.userName?.trim() || (isLocal ? "You" : "Participant");
-  const initials = getInitials(displayName);
-  const hasVideo = Boolean(stream && cameraEnabled);
-
-  useEffect(() => {
-    if (videoRef.current) {
-      videoRef.current.srcObject = hasVideo ? stream : null;
-    }
-  }, [hasVideo, stream]);
-
-  return (
-    <div
-      onClick={onSelect}
-      role={onSelect ? "button" : undefined}
-      tabIndex={onSelect ? 0 : undefined}
-      onKeyDown={(e) => {
-        if (onSelect && (e.key === "Enter" || e.key === " ")) {
-          e.preventDefault();
-          onSelect();
-        }
-      }}
-      aria-label={onSelect ? `Swap view to ${displayName}` : undefined}
-      className={`group relative isolate h-full w-full overflow-hidden rounded-2xl border border-white/10 bg-[#1c2427] transition-all duration-200 ${
-        isMain ? "shadow-2xl" : "shadow-md"
-      } ${onSelect ? "cursor-pointer hover:border-emerald-400/40" : ""}`}
-    >
-      {hasVideo ? (
-        <video
-          ref={videoRef}
-          autoPlay
-          muted
-          playsInline
-          className={`absolute inset-0 size-full object-cover ${
-            isLocal ? "-scale-x-100" : ""
-          }`}
-        />
-      ) : (
-        <div
-          className={`absolute inset-0 grid place-items-center ${
-            isCallMode
-              ? "bg-[radial-gradient(circle_at_50%_40%,#2b363a,#181f22_72%)]"
-              : "bg-[radial-gradient(circle_at_50%_38%,#e5f0e4,#c7d8c5_75%)]"
-          }`}
-        >
-          <div className="flex flex-col items-center gap-2.5">
-            <span
-              className={`grid place-items-center rounded-full font-bold transition-transform duration-200 ${
-                onSelect ? "group-hover:scale-105" : ""
-              } ${
-                isMain || !isCallMode
-                  ? "size-20 border-4 border-white/80 bg-[#f2d4ba] text-xl text-[#865440] shadow-[0_12px_30px_rgba(52,75,61,0.14)] sm:size-24 sm:text-2xl"
-                  : "size-12 bg-white/15 text-base text-white ring-1 ring-white/15 sm:size-14 sm:text-lg"
-              }`}
-            >
-              {initials}
-            </span>
-            {!isCallMode && isLocal && (
-              <span className="rounded-full bg-white/75 px-3 py-1 text-[11px] font-semibold text-[#2a463c] backdrop-blur-xs">
-                {cameraStatus}
-              </span>
-            )}
-          </div>
-        </div>
-      )}
-
-      {/* Top Overlay: Name & Mic Status */}
-      <div className="absolute inset-x-0 top-0 flex items-start justify-between gap-1 p-2 sm:p-3.5">
-        <span className="inline-flex min-w-0 items-center gap-1.5 rounded-full bg-[#111719]/80 px-3 py-1 text-xs font-semibold text-white backdrop-blur-xs">
-          {isCallMode && (
-            <span
-              className={`size-1.5 shrink-0 rounded-full ${
-                micEnabled ? "bg-emerald-400" : "bg-rose-400"
-              }`}
-            />
-          )}
-          <span className="truncate">
-            {isLocal && isCallMode ? `${displayName} (You)` : displayName}
-          </span>
-        </span>
-
-        {isCallMode && (
-          <span
-            title={micEnabled ? "Mic on" : "Mic off"}
-            className="grid size-7 shrink-0 place-items-center rounded-full bg-[#111719]/80 text-white/85 backdrop-blur-xs"
-          >
-            <span
-              aria-hidden="true"
-              className="material-icons"
-              style={{ fontSize: "14px" }}
-            >
-              {micEnabled ? "mic" : "mic_off"}
-            </span>
-          </span>
-        )}
-      </div>
-    </div>
-  );
-}
+import getInitials from "../utils/getInitials.js";
+import ParticipantTile from "../components/ParticipantTile.jsx";
+import CallHeader from "../components/CallHeader.jsx";
+import JoinPanel from "../components/JoinPanel.jsx";
+import LobbyPreview from "../components/LobbyPreview.jsx";
+import CallStage from "../components/CallStage.jsx";
 
 export default function MeetingPage({ meeting }) {
   const { roomId } = useParams();
@@ -364,71 +248,7 @@ export default function MeetingPage({ meeting }) {
       )}
 
       {isCallMode ? (
-        <header className="relative z-10 flex h-16 w-full items-center justify-between border-b border-white/10 bg-[#121918]/95 px-4 backdrop-blur sm:px-8">
-          <div className="flex items-center gap-3">
-            <Link
-              aria-label="WeMeet home"
-              className="text-[22px] font-bold tracking-[-0.06em] text-white"
-              to="/"
-            >
-              WeMeet
-            </Link>
-            <span className="hidden items-center gap-1.5 rounded-full border border-emerald-400/20 bg-emerald-500/10 px-2.5 py-1 text-[11px] font-medium text-emerald-300 sm:inline-flex">
-              <span className="size-1.5 rounded-full bg-emerald-400" />
-              1-on-1 call
-            </span>
-          </div>
-
-          <div className="flex items-center gap-2">
-            <div className="flex items-center gap-2 rounded-xl border border-white/10 bg-white/4 px-3 py-1.5">
-              <span
-                aria-hidden="true"
-                className="material-icons text-white/55"
-                style={{ fontSize: "15px" }}
-              >
-                lock
-              </span>
-              <span className="font-mono text-xs font-semibold tracking-wider text-white">
-                {displayRoomId}
-              </span>
-              <button
-                aria-label="Copy meeting code"
-                className="grid size-7 place-items-center rounded-lg text-white/70 transition hover:bg-white/10 hover:text-white"
-                onClick={() =>
-                  copyText(displayRoomId || "", "Meeting code copied")
-                }
-                type="button"
-              >
-                <span
-                  aria-hidden="true"
-                  className="material-icons"
-                  style={{ fontSize: "15px" }}
-                >
-                  content_copy
-                </span>
-              </button>
-            </div>
-
-            <button
-              aria-label="Copy meeting link"
-              className="inline-flex h-10 shrink-0 items-center gap-1.5 rounded-xl border border-white/10 bg-white/4 px-2.5 text-white/75 transition hover:bg-white/10 hover:text-white"
-              onClick={() => copyText(meetingLink, "Meeting link copied")}
-              title="Copy meeting link"
-              type="button"
-            >
-              <span
-                aria-hidden="true"
-                className="material-icons"
-                style={{ fontSize: "15px" }}
-              >
-                link
-              </span>
-              <span className="hidden text-xs font-medium sm:inline">
-                Copy link
-              </span>
-            </button>
-          </div>
-        </header>
+        <CallHeader meetingCode={meetingCode} meetingLink={meetingLink} />
       ) : (
         <Header />
       )}
@@ -447,233 +267,28 @@ export default function MeetingPage({ meeting }) {
             isCallMode ? "flex h-full min-h-0 w-full flex-col" : "min-w-0"
           }
         >
-          {!isCallMode && (
-            <div className="mb-5 flex flex-wrap items-end justify-between gap-3">
-              <div>
-                <span className="mb-2 inline-flex items-center gap-2 text-[10px] font-bold uppercase tracking-[0.16em] text-brand">
-                  <span className="size-1.5 rounded-full bg-[#58a987]" />
-                  Ready when you are
-                </span>
-                <h1
-                  className="mb-0 font-[Manrope,ui-sans-serif,system-ui] text-3xl font-semibold tracking-tighter text-ink sm:text-4xl"
-                  id="meeting-preview-title"
-                >
-                  Check your setup
-                </h1>
-              </div>
-              <span className="inline-flex items-center gap-2 rounded-full border border-[#dfe6dc] bg-white/85 px-3.5 py-1.5 text-[11px] font-semibold text-muted shadow-2xs">
-                <span
-                  className={`size-2 rounded-full ${
-                    cameraEnabled ? "bg-emerald-500" : "bg-slate-400"
-                  }`}
-                />
-                {cameraStatus}
-              </span>
-            </div>
-          )}
-
           {/* PRE-JOIN LOBBY PREVIEW */}
           {!isCallMode ? (
-            <div className="relative overflow-hidden rounded-[30px] border border-white/80 bg-[#173b32] p-2.5 shadow-[0_24px_70px_rgba(23,59,50,0.16)] ring-1 ring-[#173b32]/10 sm:p-3">
-              <div className="relative isolate aspect-16/10 overflow-hidden rounded-[22px] bg-[#dce4d5]">
-                <ParticipantTile
-                  participant={user}
-                  isLocal={true}
-                  isCallMode={false}
-                  stream={videoStream}
-                  cameraEnabled={cameraEnabled}
-                  micEnabled={micEnabled}
-                  cameraStatus={cameraStatus}
-                />
-                <div className="absolute inset-x-3 bottom-3 flex justify-center sm:bottom-4">
-                  <div className="rounded-full bg-[#102922]/55 px-3 py-2 backdrop-blur-md ring-1 ring-white/15">
-                    {renderMediaControls()}
-                  </div>
-                </div>
-              </div>
-            </div>
+            <LobbyPreview user={user} />
           ) : (
-            /* LIVE CALL STAGE */
-            <div className="flex h-full min-h-0 w-full flex-col bg-[#121918]">
-              <div className="min-h-0 flex-1 p-3 sm:p-5">
-                <div className="relative mx-auto h-full w-full max-w-6xl">
-                  <ParticipantTile
-                    key={mainTileProps.isLocal ? "local" : "remote"}
-                    isMain={true}
-                    {...mainTileProps}
-                  />
-
-                  {cornerTileProps ? (
-                    <div className="absolute bottom-3 right-3 aspect-3/4 w-28 sm:bottom-4 sm:right-4 sm:aspect-video sm:w-64">
-                      <ParticipantTile
-                        key={cornerTileProps.isLocal ? "local" : "remote"}
-                        onSelect={() => setIsSwapped((prev) => !prev)}
-                        {...cornerTileProps}
-                      />
-                    </div>
-                  ) : (
-                    <div
-                      role="status"
-                      className="absolute inset-x-0 bottom-4 flex justify-center px-3"
-                    >
-                      <span className="rounded-full bg-[#111719]/85 px-4 py-2 text-xs font-medium text-white/85 backdrop-blur-xs">
-                        Waiting for the other person to join…
-                      </span>
-                    </div>
-                  )}
-                </div>
-              </div>
-
-              {/* BOTTOM CALL BAR */}
-              <div className="relative flex h-18 shrink-0 items-center justify-center border-t border-white/10 bg-[#101716] px-4 sm:px-8">
-                <div className="absolute left-5 hidden items-center gap-2 rounded-full border border-white/10 bg-white/4 px-3.5 py-1.5 text-xs font-medium text-white/70 sm:flex">
-                  <span
-                    className={`size-2 rounded-full ${
-                      remoteParticipant ? "bg-emerald-400" : "bg-amber-400"
-                    }`}
-                  />
-                  {remoteParticipant ? "Connected" : "Waiting"}
-                </div>
-
-                {renderMediaControls()}
-              </div>
-            </div>
+            <CallStage
+              user={user}
+              remoteParticipant={remoteParticipant}
+              onLeave={leaveMeeting}
+            />
           )}
         </section>
 
         {/* RIGHT SIDEBAR (LOBBY ONLY) */}
-        <aside
-          aria-label="Meeting join details"
-          className={`w-full rounded-[28px] border border-[#e3e8de] bg-white/95 p-5 shadow-[0_18px_55px_rgba(23,59,50,0.08)] backdrop-blur-xs sm:p-7 ${
-            isCallMode ? "hidden" : ""
-          }`}
-        >
-          <div className="flex items-center justify-between gap-2">
-            <span className="text-[10px] font-bold uppercase tracking-[0.16em] text-brand">
-              1-on-1 call
-            </span>
-            <span className="rounded-full bg-[#eef5ec] px-2.5 py-0.5 text-[10px] font-semibold text-brand">
-              Lobby
-            </span>
-          </div>
-
-          <h2 className="mb-1.5 mt-2 text-2xl font-bold tracking-[-0.04em] text-ink">
-            Join the call
-          </h2>
-          <p className="mb-6 text-sm leading-6 text-muted">
-            Check your framing and audio before stepping into the room.
-          </p>
-
-          <div
-            aria-label={`Joining as ${name}`}
-            className="mb-5 flex items-center gap-3.5 rounded-2xl border border-[#e6ebe1] bg-[#f9fbf7] px-4 py-3"
-          >
-            <span
-              aria-hidden="true"
-              className="grid size-10 shrink-0 place-items-center rounded-full bg-[#e3f0e4] text-xs font-bold text-brand ring-1 ring-brand/15"
-            >
-              {initials}
-            </span>
-            <span className="min-w-0 flex-1">
-              <span className="block text-[10px] font-bold uppercase tracking-[0.12em] text-slate-400">
-                Joining as
-              </span>
-              <span className="block truncate text-sm font-bold text-ink">
-                {name}
-              </span>
-            </span>
-          </div>
-
-          <div className="flex items-center gap-2.5">
-            <button
-              className="inline-flex min-h-12 flex-1 items-center justify-center gap-2.5 rounded-xl bg-brand px-5 text-sm font-bold text-white shadow-[0_10px_24px_rgba(21,123,104,0.22)] transition duration-150 hover:-translate-y-0.5 hover:bg-brand-dark"
-              onClick={joinMeeting}
-              type="button"
-            >
-              Join now
-              <span
-                aria-hidden="true"
-                className="material-icons"
-                style={{ fontSize: "17px" }}
-              >
-                arrow_forward
-              </span>
-            </button>
-            <Link
-              aria-label="Leave preview"
-              className="grid size-12 shrink-0 place-items-center rounded-full bg-[#d7463f] text-white shadow-md ring-1 ring-[#e25a53]/30 transition duration-150 hover:-translate-y-0.5 hover:bg-[#bd3530] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#d7463f]"
-              title="Leave preview"
-              to="/"
-            >
-              <span
-                aria-hidden="true"
-                className="material-icons"
-                style={{ fontSize: "20px" }}
-              >
-                logout
-              </span>
-            </Link>
-          </div>
-
-          <div className="my-6 h-px bg-[#edf0e8]" />
-
-          <div className="mb-3 flex items-center justify-between">
-            <span className="text-[10px] font-bold uppercase tracking-[0.14em] text-slate-500">
-              Invite one person
-            </span>
-            <span className="grid size-7 place-items-center rounded-full bg-[#edf4ea] text-brand">
-              <span
-                aria-hidden="true"
-                className="material-icons"
-                style={{ fontSize: "14px" }}
-              >
-                ios_share
-              </span>
-            </span>
-          </div>
-
-          <div className="mb-2.5 flex items-center gap-2">
-            <div className="min-w-0 flex-1 rounded-xl border border-[#e5e9df] bg-[#f9fbf7] px-3.5 py-2.5">
-              <span className="block text-[9px] font-bold uppercase tracking-[0.12em] text-slate-400">
-                Meeting code
-              </span>
-              <span className="mt-0.5 block truncate font-mono text-sm font-bold tracking-[0.08em] text-ink">
-                {displayRoomId}
-              </span>
-            </div>
-            <button
-              aria-label="Copy meeting code"
-              className="grid size-12 shrink-0 place-items-center rounded-xl border border-[#e5e9df] bg-white text-brand transition hover:-translate-y-0.5 hover:border-brand/35 hover:bg-[#edf4ea]"
-              onClick={() =>
-                copyText(displayRoomId || "", "Meeting code copied")
-              }
-              type="button"
-            >
-              <span
-                aria-hidden="true"
-                className="material-icons"
-                style={{ fontSize: "18px" }}
-              >
-                content_copy
-              </span>
-            </button>
-          </div>
-
-          <button
-            className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-xl border border-[#e5e9df] bg-white text-xs font-bold text-ink transition hover:border-brand/35 hover:bg-[#f7faf5]"
-            onClick={() => copyText(meetingLink, "Meeting link copied")}
-            type="button"
-          >
-            <span
-              aria-hidden="true"
-              className="material-icons"
-              style={{ fontSize: "16px" }}
-            >
-              link
-            </span>
-            Copy meeting link
-          </button>
-        </aside>
+        {!isCallMode && (
+          <JoinPanel
+            name={name}
+            meetingCode={meetingCode}
+            meetingLink={meetingLink}
+            joinMeeting={joinMeeting}
+            initials={initials}
+          />
+        )}
       </main>
     </div>
   );
