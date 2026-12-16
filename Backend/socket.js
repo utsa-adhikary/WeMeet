@@ -1,5 +1,7 @@
 const { Server } = require("socket.io");
 
+const MAX_PARTICIPANTS = 2;
+
 function initializeSocket(server) {
   const io = new Server(server, {
     cors: {
@@ -8,65 +10,61 @@ function initializeSocket(server) {
     },
   });
 
-  const meetings = new Map();
-  const socketToMeeting = new Map();
+  const meetings = new Map(); // meetingCode -> Map(userId -> participant)
+  const socketToMeeting = new Map(); // socket.id -> { meetingCode, userId }
 
   io.on("connection", (socket) => {
     console.log("User connected:", socket.id);
 
-    socket.on("join-room", ({ meetingCode, user }) => {
-      if (!meetings.has(meetingCode)) {
-        meetings.set(meetingCode, new Map());
+    socket.on("join-room", ({ meetingCode, user } = {}) => {
+      if (!meetingCode || !user?.userId) return;
+      if (socketToMeeting.has(socket.id)) return;
+
+      const participants = meetings.get(meetingCode) || new Map();
+      const previous = participants.get(user.userId);
+
+      if (!previous && participants.size >= MAX_PARTICIPANTS) {
+        socket.emit("room-full");
+        return;
       }
 
-      const participants = meetings.get(meetingCode);
-
-      const existingParticipants = Array.from(participants.values());
-
       const participant = { ...user, socketId: socket.id };
-
       participants.set(user.userId, participant);
-      console.log(participant);
-      console.log(participants);
+      meetings.set(meetingCode, participants);
+      socketToMeeting.set(socket.id, { meetingCode, userId: user.userId });
 
-      socketToMeeting.set(socket.id, {
-        meetingCode,
-        userId: user.userId,
-      });
+      // Same user joining again (e.g. a second tab): drop the old connection.
+      if (previous) {
+        io.sockets.sockets.get(previous.socketId)?.disconnect(true);
+      }
 
       socket.join(meetingCode);
 
-      socket.emit("existing-participants", existingParticipants);
-
+      socket.emit(
+        "existing-participants",
+        Array.from(participants.values()).filter(
+          (p) => p.userId !== user.userId,
+        ),
+      );
       socket.to(meetingCode).emit("user-joined", participant);
     });
 
-    // Handle disconnection
     socket.on("disconnect", () => {
       const session = socketToMeeting.get(socket.id);
-
       if (!session) return;
 
       const { meetingCode, userId } = session;
-
       const participants = meetings.get(meetingCode);
 
-      if (participants) {
-        const participant = participants.get(userId);
-
+      // Only remove if this socket is still the user's active socket.
+      if (participants?.get(userId)?.socketId === socket.id) {
         participants.delete(userId);
+        io.to(meetingCode).emit("user-left", { userId, socketId: socket.id });
 
-        // Notify remaining participants
-        io.to(meetingCode).emit("user-left", { ...participant });
-
-        // Delete empty meeting
-        if (participants.size === 0) {
-          meetings.delete(meetingCode);
-        }
+        if (participants.size === 0) meetings.delete(meetingCode);
       }
 
       socketToMeeting.delete(socket.id);
-
       console.log("User disconnected:", socket.id);
     });
   });

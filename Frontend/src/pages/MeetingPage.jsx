@@ -1,4 +1,4 @@
-import { useContext, useEffect, useMemo, useRef, useState } from "react";
+import { useContext, useEffect, useRef, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import toast from "react-hot-toast";
 import copyText from "../utils/copyText.js";
@@ -19,19 +19,17 @@ function getInitials(name = "Participant") {
 function ParticipantTile({
   participant,
   isLocal,
-  isFocused,
-  isSpotlightMain = false,
+  isMain = false,
   stream,
   cameraEnabled,
   micEnabled,
   cameraStatus,
   isCallMode,
-  onFocus,
+  onSelect,
 }) {
   const videoRef = useRef(null);
-  const displayName = isLocal
-    ? participant?.userName?.trim() || "You"
-    : participant?.userName?.trim() || "Participant";
+  const displayName =
+    participant?.userName?.trim() || (isLocal ? "You" : "Participant");
   const initials = getInitials(displayName);
   const hasVideo = Boolean(stream && cameraEnabled);
 
@@ -43,27 +41,25 @@ function ParticipantTile({
 
   return (
     <div
-      onClick={onFocus}
-      role={onFocus ? "button" : undefined}
-      tabIndex={onFocus ? 0 : undefined}
+      onClick={onSelect}
+      role={onSelect ? "button" : undefined}
+      tabIndex={onSelect ? 0 : undefined}
       onKeyDown={(e) => {
-        if (onFocus && (e.key === "Enter" || e.key === " ")) {
+        if (onSelect && (e.key === "Enter" || e.key === " ")) {
           e.preventDefault();
-          onFocus();
+          onSelect();
         }
       }}
-      aria-label={onFocus ? `Focus on ${displayName}` : undefined}
-      className={`group relative isolate overflow-hidden border border-white/10 bg-[#1c2427] transition-all duration-200 ${
-        isSpotlightMain
-          ? "h-full w-full rounded-2xl shadow-2xl"
-          : "h-full w-full rounded-2xl shadow-md"
-      } ${onFocus ? "cursor-pointer hover:border-emerald-400/40" : ""}`}
+      aria-label={onSelect ? `Swap view to ${displayName}` : undefined}
+      className={`group relative isolate h-full w-full overflow-hidden rounded-2xl border border-white/10 bg-[#1c2427] transition-all duration-200 ${
+        isMain ? "shadow-2xl" : "shadow-md"
+      } ${onSelect ? "cursor-pointer hover:border-emerald-400/40" : ""}`}
     >
       {hasVideo ? (
         <video
           ref={videoRef}
           autoPlay
-          muted={isLocal}
+          muted
           playsInline
           className={`absolute inset-0 size-full object-cover ${
             isLocal ? "-scale-x-100" : ""
@@ -80,9 +76,9 @@ function ParticipantTile({
           <div className="flex flex-col items-center gap-2.5">
             <span
               className={`grid place-items-center rounded-full font-bold transition-transform duration-200 ${
-                onFocus ? "group-hover:scale-105" : ""
+                onSelect ? "group-hover:scale-105" : ""
               } ${
-                isSpotlightMain || !isCallMode
+                isMain || !isCallMode
                   ? "size-20 border-4 border-white/80 bg-[#f2d4ba] text-xl text-[#865440] shadow-[0_12px_30px_rgba(52,75,61,0.14)] sm:size-24 sm:text-2xl"
                   : "size-12 bg-white/15 text-base text-white ring-1 ring-white/15 sm:size-14 sm:text-lg"
               }`}
@@ -99,8 +95,8 @@ function ParticipantTile({
       )}
 
       {/* Top Overlay: Name & Mic Status */}
-      <div className="absolute inset-x-0 top-0 flex items-start justify-between p-2.5 sm:p-3.5">
-        <span className="inline-flex max-w-[75%] items-center gap-1.5 rounded-full bg-[#111719]/80 px-3 py-1 text-xs font-semibold text-white backdrop-blur-xs">
+      <div className="absolute inset-x-0 top-0 flex items-start justify-between gap-1 p-2 sm:p-3.5">
+        <span className="inline-flex min-w-0 items-center gap-1.5 rounded-full bg-[#111719]/80 px-3 py-1 text-xs font-semibold text-white backdrop-blur-xs">
           {isCallMode && (
             <span
               className={`size-1.5 shrink-0 rounded-full ${
@@ -114,25 +110,18 @@ function ParticipantTile({
         </span>
 
         {isCallMode && (
-          <div className="flex items-center gap-1.5">
-            {isFocused && (
-              <span className="hidden rounded-full bg-emerald-500/20 px-2.5 py-1 text-[10px] font-semibold text-emerald-300 ring-1 ring-emerald-400/30 sm:inline-block">
-                Pinned
-              </span>
-            )}
+          <span
+            title={micEnabled ? "Mic on" : "Mic off"}
+            className="grid size-7 shrink-0 place-items-center rounded-full bg-[#111719]/80 text-white/85 backdrop-blur-xs"
+          >
             <span
-              title={micEnabled ? "Mic on" : "Mic off"}
-              className="grid size-7 place-items-center rounded-full bg-[#111719]/80 text-white/85 backdrop-blur-xs"
+              aria-hidden="true"
+              className="material-icons"
+              style={{ fontSize: "14px" }}
             >
-              <span
-                aria-hidden="true"
-                className="material-icons"
-                style={{ fontSize: "14px" }}
-              >
-                {micEnabled ? "mic" : "mic_off"}
-              </span>
+              {micEnabled ? "mic" : "mic_off"}
             </span>
-          </div>
+          </span>
         )}
       </div>
     </div>
@@ -144,10 +133,8 @@ export default function MeetingPage({ meeting }) {
   const { user } = useContext(AuthContext);
 
   const [isCallMode, setIsCallMode] = useState(false);
-  const [layoutMode, setLayoutMode] = useState("grid"); // "grid" | "spotlight"
-  const [focusedParticipantId, setFocusedParticipantId] = useState(null);
-  const [isParticipantPickerOpen, setIsParticipantPickerOpen] = useState(false);
-  const pickerRef = useRef(null);
+  const [remoteParticipant, setRemoteParticipant] = useState(null);
+  const [isSwapped, setIsSwapped] = useState(false); // true = you are the big tile
 
   const {
     videoStream,
@@ -168,59 +155,44 @@ export default function MeetingPage({ meeting }) {
   const meetingCode = meeting?.roomId || roomId;
   const displayRoomId = meetingCode;
 
-  const [participants, setParticipants] = useState([]);
-  // Placeholder map for remote WebRTC streams: { [userId]: MediaStream }
-  const [remoteStreams] = useState({});
-
-  const participantsCount = participants.length;
-
-  // Close overflow picker on outside click
-  useEffect(() => {
-    if (!isParticipantPickerOpen) return;
-    function handleClickOutside(e) {
-      if (pickerRef.current && !pickerRef.current.contains(e.target)) {
-        setIsParticipantPickerOpen(false);
-      }
-    }
-    document.addEventListener("mousedown", handleClickOutside);
-    return () => document.removeEventListener("mousedown", handleClickOutside);
-  }, [isParticipantPickerOpen]);
-
   useEffect(() => {
     function handleExistingParticipants(data) {
-      const allParticipants = [...data, user].filter(Boolean);
-      const unique = allParticipants.filter(
-        (participant, index, self) =>
-          index ===
-          self.findIndex((entry) => entry.userId === participant.userId)
-      );
-      setParticipants(unique);
+      setRemoteParticipant(data.find((p) => p.userId !== user?.userId) || null);
     }
 
     function handleUserJoined(data) {
-      setParticipants((prev) => {
-        if (prev.some((p) => p.userId === data.userId)) return prev;
-        return [...prev, data];
-      });
+      if (data.userId === user?.userId) return;
+      // Keep the first guest; only refresh it if the same person rejoins.
+      setRemoteParticipant((prev) =>
+        !prev || prev.userId === data.userId ? data : prev,
+      );
     }
 
     function handleUserLeft(data) {
-      setParticipants((prev) =>
-        prev.filter((participant) => participant.userId !== data.userId)
+      setRemoteParticipant((prev) =>
+        prev?.userId === data.userId ? null : prev,
       );
-      setFocusedParticipantId((prevId) =>
-        prevId === data.userId ? null : prevId
-      );
+      setIsSwapped(false);
+    }
+
+    function handleRoomFull() {
+      toast.error("This call already has two people.", { id: "room-full" });
+      socket.disconnect();
+      setIsCallMode(false); // back to the lobby
+      setRemoteParticipant(null);
+      setIsSwapped(false);
     }
 
     socket.on("existing-participants", handleExistingParticipants);
     socket.on("user-joined", handleUserJoined);
     socket.on("user-left", handleUserLeft);
+    socket.on("room-full", handleRoomFull);
 
     return () => {
       socket.off("existing-participants", handleExistingParticipants);
       socket.off("user-joined", handleUserJoined);
       socket.off("user-left", handleUserLeft);
+      socket.off("room-full", handleRoomFull);
     };
   }, [user]);
 
@@ -250,73 +222,36 @@ export default function MeetingPage({ meeting }) {
   function leaveMeeting() {
     socket.disconnect();
     setIsCallMode(false);
-    setParticipants([]);
-    setFocusedParticipantId(null);
-    setIsParticipantPickerOpen(false);
+    setRemoteParticipant(null);
+    setIsSwapped(false);
   }
 
-  function handleSelectFocus(participantId) {
-    setFocusedParticipantId(participantId);
-    setLayoutMode("spotlight");
-    setIsParticipantPickerOpen(false);
-  }
+  const localTileProps = {
+    participant: user,
+    isLocal: true,
+    isCallMode: true,
+    stream: videoStream,
+    cameraEnabled,
+    micEnabled,
+  };
 
-  // Determine who should be spotlighted when in Spotlight mode:
-  // 1. Explicitly pinned participant
-  // 2. If 2 people in call, default to the remote guest (not yourself)
-  // 3. Fallback to first available participant or local user
-  const focusedParticipant = useMemo(() => {
-    if (focusedParticipantId) {
-      const pinned = participants.find(
-        (p) => p.userId === focusedParticipantId
-      );
-      if (pinned) return pinned;
-    }
-    if (participants.length === 2) {
-      const remote = participants.find((p) => p.userId !== user?.userId);
-      if (remote) return remote;
-    }
-    return (
-      participants.find((p) => p.userId === user?.userId) ||
-      participants[0] ||
-      user
-    );
-  }, [focusedParticipantId, participants, user]);
+  const remoteTileProps = remoteParticipant && {
+    participant: remoteParticipant,
+    isLocal: false,
+    isCallMode: true,
+    stream: null, // no remote media without a connection
+    cameraEnabled: false,
+    micEnabled: Boolean(remoteParticipant.micOn),
+  };
 
-  // Stable ordering for filmstrip (keeps order consistent instead of jumping)
-  const filmstripParticipants = useMemo(() => {
-    return participants.filter(
-      (p) => p.userId !== focusedParticipant?.userId
-    );
-  }, [participants, focusedParticipant]);
-
-  const maxVisibleStripTiles = 3;
-  const hasParticipantOverflow =
-    filmstripParticipants.length > maxVisibleStripTiles;
-  const visibleStripParticipants = hasParticipantOverflow
-    ? filmstripParticipants.slice(0, maxVisibleStripTiles - 1)
-    : filmstripParticipants;
-  const overflowCount =
-    filmstripParticipants.length - visibleStripParticipants.length;
-
-  // Responsive grid columns for Gallery Grid mode
-  const galleryGridClass = useMemo(() => {
-    if (participantsCount <= 1) return "grid-cols-1 max-w-4xl";
-    if (participantsCount === 2) return "grid-cols-1 sm:grid-cols-2 max-w-6xl";
-    if (participantsCount <= 4) return "grid-cols-2 max-w-5xl";
-    if (participantsCount <= 6) return "grid-cols-2 lg:grid-cols-3 max-w-6xl";
-    return "grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 max-w-7xl";
-  }, [participantsCount]);
-
-  function getMediaPropsForParticipant(participant) {
-    const isLocal = !participant || participant.userId === user?.userId;
-    return {
-      isLocal,
-      stream: isLocal ? videoStream : remoteStreams[participant.userId] || null,
-      cameraEnabled: isLocal ? cameraEnabled : Boolean(participant?.cameraOn),
-      micEnabled: isLocal ? micEnabled : Boolean(participant?.micOn),
-    };
-  }
+  // Alone: you fill the stage. With a guest: one big tile, one small tile.
+  const mainTileProps =
+    remoteTileProps && !isSwapped ? remoteTileProps : localTileProps;
+  const cornerTileProps = remoteTileProps
+    ? isSwapped
+      ? remoteTileProps
+      : localTileProps
+    : null;
 
   function renderMediaControls() {
     return (
@@ -440,61 +375,11 @@ export default function MeetingPage({ meeting }) {
             </Link>
             <span className="hidden items-center gap-1.5 rounded-full border border-emerald-400/20 bg-emerald-500/10 px-2.5 py-1 text-[11px] font-medium text-emerald-300 sm:inline-flex">
               <span className="size-1.5 rounded-full bg-emerald-400" />
-              Live room
+              1-on-1 call
             </span>
           </div>
 
           <div className="flex items-center gap-2">
-            {/* Layout Mode Toggle (shown when multiple users are in call) */}
-            {participantsCount > 1 && (
-              <div
-                role="group"
-                aria-label="Layout view"
-                className="flex items-center rounded-xl border border-white/10 bg-white/4 p-1"
-              >
-                <button
-                  type="button"
-                  onClick={() => setLayoutMode("grid")}
-                  aria-pressed={layoutMode === "grid"}
-                  title="Gallery Grid view"
-                  className={`inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-xs font-medium transition ${
-                    layoutMode === "grid"
-                      ? "bg-white/15 text-white shadow-xs"
-                      : "text-white/60 hover:text-white"
-                  }`}
-                >
-                  <span
-                    aria-hidden="true"
-                    className="material-icons"
-                    style={{ fontSize: "15px" }}
-                  >
-                    grid_view
-                  </span>
-                  <span className="hidden md:inline">Grid</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setLayoutMode("spotlight")}
-                  aria-pressed={layoutMode === "spotlight"}
-                  title="Spotlight view"
-                  className={`inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-xs font-medium transition ${
-                    layoutMode === "spotlight"
-                      ? "bg-white/15 text-white shadow-xs"
-                      : "text-white/60 hover:text-white"
-                  }`}
-                >
-                  <span
-                    aria-hidden="true"
-                    className="material-icons"
-                    style={{ fontSize: "15px" }}
-                  >
-                    view_sidebar
-                  </span>
-                  <span className="hidden md:inline">Spotlight</span>
-                </button>
-              </div>
-            )}
-
             <div className="flex items-center gap-2 rounded-xl border border-white/10 bg-white/4 px-3 py-1.5">
               <span
                 aria-hidden="true"
@@ -609,157 +494,48 @@ export default function MeetingPage({ meeting }) {
             </div>
           ) : (
             /* LIVE CALL STAGE */
-            <div className="flex h-full min-h-0 w-full flex-col justify-between bg-[#121918]">
-              {layoutMode === "grid" || participantsCount <= 1 ? (
-                /* GALLERY GRID VIEW */
-                <div className="flex min-h-0 flex-1 items-center justify-center p-3 sm:p-5">
-                  <div
-                    className={`grid h-full max-h-full w-full place-content-center gap-3 sm:gap-4 ${galleryGridClass}`}
-                  >
-                    {(participantsCount > 0 ? participants : [user]).map(
-                      (participant) => {
-                        const mediaProps =
-                          getMediaPropsForParticipant(participant);
-                        return (
-                          <div
-                            key={participant?.userId || "local"}
-                            className="aspect-video w-full min-h-0"
-                          >
-                            <ParticipantTile
-                              participant={participant}
-                              isCallMode={true}
-                              isFocused={
-                                focusedParticipantId === participant?.userId
-                              }
-                              onFocus={
-                                participantsCount > 1
-                                  ? () => handleSelectFocus(participant?.userId)
-                                  : undefined
-                              }
-                              {...mediaProps}
-                            />
-                          </div>
-                        );
-                      }
-                    )}
-                  </div>
-                </div>
-              ) : (
-                /* SPOTLIGHT + FILMSTRIP VIEW */
-                <div className="flex min-h-0 flex-1 flex-col justify-center gap-3 p-3 sm:p-5">
-                  <div className="mx-auto aspect-video max-h-[56vh] min-h-0 w-full max-w-4xl flex-1">
-                    <ParticipantTile
-                      participant={focusedParticipant}
-                      isCallMode={true}
-                      isSpotlightMain={true}
-                      isFocused={Boolean(focusedParticipantId)}
-                      {...getMediaPropsForParticipant(focusedParticipant)}
-                    />
-                  </div>
+            <div className="flex h-full min-h-0 w-full flex-col bg-[#121918]">
+              <div className="min-h-0 flex-1 p-3 sm:p-5">
+                <div className="relative mx-auto h-full w-full max-w-6xl">
+                  <ParticipantTile
+                    key={mainTileProps.isLocal ? "local" : "remote"}
+                    isMain={true}
+                    {...mainTileProps}
+                  />
 
-                  {filmstripParticipants.length > 0 && (
+                  {cornerTileProps ? (
+                    <div className="absolute bottom-3 right-3 aspect-3/4 w-28 sm:bottom-4 sm:right-4 sm:aspect-video sm:w-64">
+                      <ParticipantTile
+                        key={cornerTileProps.isLocal ? "local" : "remote"}
+                        onSelect={() => setIsSwapped((prev) => !prev)}
+                        {...cornerTileProps}
+                      />
+                    </div>
+                  ) : (
                     <div
-                      role="group"
-                      aria-label="Other participants"
-                      className="mx-auto grid h-28 w-full max-w-4xl shrink-0 grid-cols-3 gap-2.5 sm:h-36 sm:gap-3.5"
+                      role="status"
+                      className="absolute inset-x-0 bottom-4 flex justify-center px-3"
                     >
-                      {visibleStripParticipants.map((participant) => (
-                        <ParticipantTile
-                          key={participant.userId}
-                          participant={participant}
-                          isCallMode={true}
-                          onFocus={() => handleSelectFocus(participant.userId)}
-                          {...getMediaPropsForParticipant(participant)}
-                        />
-                      ))}
-
-                      {hasParticipantOverflow && (
-                        <button
-                          aria-label={`Show ${overflowCount} more participants`}
-                          className="flex h-full w-full flex-col items-center justify-center gap-1 rounded-2xl border border-dashed border-white/20 bg-[#202a28] text-white/85 transition hover:bg-[#2c3837]"
-                          onClick={() => setIsParticipantPickerOpen(true)}
-                          type="button"
-                        >
-                          <span className="text-xl font-semibold">
-                            +{overflowCount}
-                          </span>
-                          <span className="text-[10px] font-medium text-white/60 sm:text-xs">
-                            more
-                          </span>
-                        </button>
-                      )}
+                      <span className="rounded-full bg-[#111719]/85 px-4 py-2 text-xs font-medium text-white/85 backdrop-blur-xs">
+                        Waiting for the other person to join…
+                      </span>
                     </div>
                   )}
                 </div>
-              )}
+              </div>
 
               {/* BOTTOM CALL BAR */}
               <div className="relative flex h-18 shrink-0 items-center justify-center border-t border-white/10 bg-[#101716] px-4 sm:px-8">
-                <div className="absolute left-5 hidden items-center gap-2 text-xs text-white/70 sm:flex">
-                  <button
-                    type="button"
-                    onClick={() =>
-                      participantsCount > 1 &&
-                      setIsParticipantPickerOpen((prev) => !prev)
-                    }
-                    className="inline-flex items-center gap-2 rounded-full border border-white/10 bg-white/4 px-3.5 py-1.5 font-medium transition hover:bg-white/10"
-                  >
-                    <span className="size-2 rounded-full bg-emerald-400" />
-                    {participantsCount} in call
-                  </button>
+                <div className="absolute left-5 hidden items-center gap-2 rounded-full border border-white/10 bg-white/4 px-3.5 py-1.5 text-xs font-medium text-white/70 sm:flex">
+                  <span
+                    className={`size-2 rounded-full ${
+                      remoteParticipant ? "bg-emerald-400" : "bg-amber-400"
+                    }`}
+                  />
+                  {remoteParticipant ? "Connected" : "Waiting"}
                 </div>
 
                 {renderMediaControls()}
-
-                {participantsCount > 1 && isParticipantPickerOpen && (
-                  <div
-                    ref={pickerRef}
-                    aria-label="Choose participant to focus"
-                    className="absolute bottom-full right-5 mb-3 max-h-64 w-60 overflow-y-auto rounded-xl border border-white/10 bg-[#202a28] p-1.5 shadow-xl"
-                    role="listbox"
-                  >
-                    <div className="px-3 py-1.5 text-[10px] font-bold uppercase tracking-wider text-white/45">
-                      Participants ({participantsCount})
-                    </div>
-                    {participants.map((participant) => {
-                      const participantName =
-                        participant.userName?.trim() || "Participant";
-                      const isFocused =
-                        layoutMode === "spotlight" &&
-                        participant.userId === focusedParticipant?.userId;
-
-                      return (
-                        <button
-                          aria-selected={isFocused}
-                          className={`flex w-full items-center justify-between rounded-lg px-3 py-2 text-left text-sm transition ${
-                            isFocused
-                              ? "bg-emerald-500/15 text-emerald-200"
-                              : "text-white/80 hover:bg-white/10"
-                          }`}
-                          key={participant.userId}
-                          onClick={() => handleSelectFocus(participant.userId)}
-                          role="option"
-                          type="button"
-                        >
-                          <span className="truncate">
-                            {participant.userId === user?.userId
-                              ? `${participantName} (You)`
-                              : participantName}
-                          </span>
-                          {isFocused && (
-                            <span
-                              aria-hidden="true"
-                              className="material-icons ml-2"
-                              style={{ fontSize: "16px" }}
-                            >
-                              check
-                            </span>
-                          )}
-                        </button>
-                      );
-                    })}
-                  </div>
-                )}
               </div>
             </div>
           )}
@@ -774,7 +550,7 @@ export default function MeetingPage({ meeting }) {
         >
           <div className="flex items-center justify-between gap-2">
             <span className="text-[10px] font-bold uppercase tracking-[0.16em] text-brand">
-              Sunday catch-up
+              1-on-1 call
             </span>
             <span className="rounded-full bg-[#eef5ec] px-2.5 py-0.5 text-[10px] font-semibold text-brand">
               Lobby
@@ -843,7 +619,7 @@ export default function MeetingPage({ meeting }) {
 
           <div className="mb-3 flex items-center justify-between">
             <span className="text-[10px] font-bold uppercase tracking-[0.14em] text-slate-500">
-              Invite others
+              Invite one person
             </span>
             <span className="grid size-7 place-items-center rounded-full bg-[#edf4ea] text-brand">
               <span
