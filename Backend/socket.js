@@ -88,6 +88,30 @@ function initializeSocket(server) {
       removeParticipantFromRoom(socket);
       console.log("User disconnected:", socket.id);
     });
+
+    socket.on("webrtc-offer", ({ toSocketId, offer } = {}) => {
+      if (!toSocketId || !offer) return;
+      io.to(toSocketId).emit("webrtc-offer", {
+        fromSocketId: socket.id,
+        offer,
+      });
+    });
+
+    socket.on("webrtc-answer", ({ toSocketId, answer } = {}) => {
+      if (!toSocketId || !answer) return;
+      io.to(toSocketId).emit("webrtc-answer", {
+        fromSocketId: socket.id,
+        answer,
+      });
+    });
+
+    socket.on("webrtc-ice-candidate", ({ toSocketId, candidate } = {}) => {
+      if (!toSocketId || !candidate) return;
+      io.to(toSocketId).emit("webrtc-ice-candidate", {
+        fromSocketId: socket.id,
+        candidate,
+      });
+    });
   });
 
   return io;

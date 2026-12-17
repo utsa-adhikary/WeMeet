@@ -1,4 +1,4 @@
-import { useContext, useEffect, useRef, useState } from "react";
+import { useContext, useEffect } from "react";
 import { useParams } from "react-router-dom";
 import toast from "react-hot-toast";
 import AuthContext from "../contexts/AuthContext.jsx";
@@ -10,6 +10,7 @@ import JoinPanel from "../components/JoinPanel.jsx";
 import LobbyPreview from "../components/LobbyPreview.jsx";
 import CallStage from "../components/CallStage.jsx";
 import useMeetingRoom from "../hooks/useMeetingRoom.js";
+import useWebRTC from "../hooks/useWebRTC.js";
 
 export default function MeetingPage({ meeting }) {
   const { roomId } = useParams();
@@ -24,6 +25,12 @@ export default function MeetingPage({ meeting }) {
   useEffect(() => {
     if (mediaError) toast.error(mediaError);
   }, [mediaError]);
+
+  const { remoteStream } = useWebRTC({
+    isCallMode,
+    remoteParticipant,
+    currentUserId: user?.userId,
+  });
 
   const meetingLink =
     typeof window === "undefined"
@@ -67,6 +74,7 @@ export default function MeetingPage({ meeting }) {
             <CallStage
               user={user}
               remoteParticipant={remoteParticipant}
+              remoteStream={remoteStream}
               leaveMeeting={leaveMeeting}
             />
           </section>

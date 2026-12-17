@@ -27,10 +27,15 @@ export default function MediaProvider({ children }) {
 
   const videoStreamRef = useRef(null);
   const audioStreamRef = useRef(null);
+  const cameraPendingRef = useRef(false);
+  const micPendingRef = useRef(false);
   const mountedRef = useRef(true);
 
   // Start camera
   const startCamera = useCallback(async () => {
+    // Ignore repeat clicks so we never open a second, orphaned stream
+    if (cameraPendingRef.current || videoStreamRef.current) return;
+    cameraPendingRef.current = true;
     setMediaError("");
     setCameraBusy(true);
 
@@ -50,15 +55,20 @@ export default function MediaProvider({ children }) {
       setCameraStatus("Camera ready");
     } catch {
       if (mountedRef.current) {
-        setMediaError("Could not access your camera. Check your browser permissions.");
+        setMediaError(
+          "Could not access your camera. Check your browser permissions.",
+        );
       }
     } finally {
+      cameraPendingRef.current = false;
       if (mountedRef.current) setCameraBusy(false);
     }
   }, []);
 
   // Start microphone
   const startMic = useCallback(async () => {
+    if (micPendingRef.current || audioStreamRef.current) return;
+    micPendingRef.current = true;
     setMediaError("");
     setMicBusy(true);
 
@@ -77,9 +87,12 @@ export default function MediaProvider({ children }) {
       setIsMicOn(true);
     } catch {
       if (mountedRef.current) {
-        setMediaError("Could not access your microphone. Check your browser permissions.");
+        setMediaError(
+          "Could not access your microphone. Check your browser permissions.",
+        );
       }
     } finally {
+      micPendingRef.current = false;
       if (mountedRef.current) setMicBusy(false);
     }
   }, []);

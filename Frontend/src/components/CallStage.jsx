@@ -1,10 +1,16 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useMedia } from "../contexts/MediaContext.jsx";
 import ParticipantTile from "./ParticipantTile.jsx";
 import MediaControls from "./MediaControlls.jsx";
 
-export default function CallStage({ user, remoteParticipant, leaveMeeting }) {
+export default function CallStage({
+  user,
+  remoteParticipant,
+  remoteStream,
+  leaveMeeting,
+}) {
   const [isSwapped, setIsSwapped] = useState(false); // true = you are the big tile
+  const remoteAudioRef = useRef(null);
   const {
     videoStream,
     isMicOn: micEnabled,
@@ -15,6 +21,27 @@ export default function CallStage({ user, remoteParticipant, leaveMeeting }) {
   useEffect(() => {
     setIsSwapped(false);
   }, [remoteParticipant?.userId]);
+
+  // Remote audio plays here, so it keeps working whatever the tiles show
+  useEffect(() => {
+    const audio = remoteAudioRef.current;
+    if (!audio) return;
+    audio.srcObject = remoteStream || null;
+    if (remoteStream) {
+      audio.play().catch((err) => {
+        // AbortError just means a newer stream replaced this one
+        if (err.name !== "AbortError") {
+          console.error("Could not play remote audio:", err);
+        }
+      });
+    }
+  }, [remoteStream]);
+
+  // The remote tile gets video only, so audio is never played twice
+  const remoteVideoStream = useMemo(() => {
+    const tracks = remoteStream?.getVideoTracks() ?? [];
+    return tracks.length ? new MediaStream(tracks) : null;
+  }, [remoteStream]);
 
   const localTileProps = {
     participant: user,
@@ -29,8 +56,9 @@ export default function CallStage({ user, remoteParticipant, leaveMeeting }) {
     participant: remoteParticipant,
     isLocal: false,
     isCallMode: true,
-    stream: null, // no remote media without a connection
-    cameraEnabled: false,
+    stream: remoteVideoStream,
+    // Uses cameraOn if your server sends it, otherwise shows any video track
+    cameraEnabled: Boolean(remoteParticipant.cameraOn ?? remoteVideoStream),
     micEnabled: Boolean(remoteParticipant.micOn),
   };
 
@@ -45,6 +73,8 @@ export default function CallStage({ user, remoteParticipant, leaveMeeting }) {
 
   return (
     <div className="flex h-full min-h-0 w-full flex-col bg-[#121918]">
+      <audio ref={remoteAudioRef} autoPlay />
+
       <div className="min-h-0 flex-1 p-3 sm:p-5">
         <div className="relative mx-auto h-full w-full max-w-6xl">
           <ParticipantTile
