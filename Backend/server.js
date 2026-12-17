@@ -41,7 +41,7 @@ const startServer = async () => {
     console.log("Connected to MongoDB");
 
     server.listen(PORT, () => {
-      console.log(`Server running on http://localhost:${PORT}`);
+      console.log("Server running...");
     });
   } catch (error) {
     console.error("Failed to connect to MongoDB:", error.message);
