@@ -7,12 +7,7 @@ export default function LobbyPreview({user}) {
     videoStream,
     isMicOn: micEnabled,
     isCameraOn: cameraEnabled,
-    cameraBusy,
-    micBusy,
     cameraStatus,
-    mediaError,
-    toggleCamera,
-    toggleMic,
   } = useMedia();
   return (
     <>
