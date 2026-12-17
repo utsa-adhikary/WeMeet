@@ -30,7 +30,7 @@ function MediaButton({ enabled, busy, disabled, label, icon, isCallMode, onClick
   );
 }
 
-export default function MediaControls({ isCallMode = false, onLeave }) {
+export default function MediaControls({ isCallMode = false, leaveMeeting }) {
   const { isMicOn, isCameraOn, cameraBusy, micBusy, toggleCamera, toggleMic } = useMedia();
   const mediaReady = Boolean(navigator.mediaDevices?.getUserMedia);
 
@@ -58,7 +58,7 @@ export default function MediaControls({ isCallMode = false, onLeave }) {
         <button
           type="button"
           aria-label="End call and return to preview"
-          onClick={onLeave}
+          onClick={leaveMeeting}
           className="grid h-12 w-14 place-items-center rounded-full bg-[#d9463e] text-white shadow-md ring-1 ring-[#f0675f]/30 transition duration-150 hover:-translate-y-0.5 hover:bg-[#be362f]"
         >
           <span aria-hidden="true" className="material-icons" style={{ fontSize: "20px" }}>

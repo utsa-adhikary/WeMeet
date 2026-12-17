@@ -3,7 +3,7 @@ import { useMedia } from "../contexts/MediaContext.jsx";
 import ParticipantTile from "./ParticipantTile.jsx";
 import MediaControls from "./MediaControlls.jsx";
 
-export default function CallStage({ user, remoteParticipant, onLeave }) {
+export default function CallStage({ user, remoteParticipant, leaveMeeting }) {
   const [isSwapped, setIsSwapped] = useState(false); // true = you are the big tile
   const {
     videoStream,
@@ -85,7 +85,7 @@ export default function CallStage({ user, remoteParticipant, onLeave }) {
           {remoteParticipant ? "Connected" : "Waiting"}
         </div>
 
-        <MediaControls isCallMode onLeave={onLeave} />
+        <MediaControls isCallMode leaveMeeting={leaveMeeting} />
       </div>
     </div>
   );

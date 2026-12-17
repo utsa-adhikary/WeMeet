@@ -16,16 +16,24 @@ function initializeSocket(server) {
   io.on("connection", (socket) => {
     console.log("User connected:", socket.id);
 
-    socket.on("join-room", ({ meetingCode, user } = {}) => {
-      if (!meetingCode || !user?.userId) return;
-      if (socketToMeeting.has(socket.id)) return;
+    socket.on("join-room", ({ meetingCode, user } = {}, ack) => {
+      const respond = (payload) => {
+        if (typeof ack === "function") ack(payload);
+      };
+
+      if (!meetingCode || !user?.userId) {
+        return respond({ ok: false, reason: "invalid-payload" });
+      }
+      if (socketToMeeting.has(socket.id)) {
+        return respond({ ok: true, alreadyInRoom: true });
+      }
 
       const participants = meetings.get(meetingCode) || new Map();
       const previous = participants.get(user.userId);
 
       if (!previous && participants.size >= MAX_PARTICIPANTS) {
         socket.emit("room-full");
-        return;
+        return respond({ ok: false, reason: "room-full" });
       }
 
       const participant = { ...user, socketId: socket.id };
@@ -33,7 +41,6 @@ function initializeSocket(server) {
       meetings.set(meetingCode, participants);
       socketToMeeting.set(socket.id, { meetingCode, userId: user.userId });
 
-      // Same user joining again (e.g. a second tab): drop the old connection.
       if (previous) {
         io.sockets.sockets.get(previous.socketId)?.disconnect(true);
       }
@@ -47,24 +54,38 @@ function initializeSocket(server) {
         ),
       );
       socket.to(meetingCode).emit("user-joined", participant);
+      console.log(socket.id, "joined meeting:", meetingCode);
+      respond({ ok: true });
     });
 
-    socket.on("disconnect", () => {
-      const session = socketToMeeting.get(socket.id);
+    function removeParticipantFromRoom(socketInstance) {
+      const session = socketToMeeting.get(socketInstance.id);
       if (!session) return;
 
       const { meetingCode, userId } = session;
       const participants = meetings.get(meetingCode);
 
-      // Only remove if this socket is still the user's active socket.
-      if (participants?.get(userId)?.socketId === socket.id) {
+      if (participants?.get(userId)?.socketId === socketInstance.id) {
         participants.delete(userId);
-        io.to(meetingCode).emit("user-left", { userId, socketId: socket.id });
+        socketInstance.leave(meetingCode);
+        io.to(meetingCode).emit("user-left", {
+          userId,
+          socketId: socketInstance.id,
+        });
 
         if (participants.size === 0) meetings.delete(meetingCode);
       }
 
-      socketToMeeting.delete(socket.id);
+      socketToMeeting.delete(socketInstance.id);
+      console.log(socket.id, "left meeting:", meetingCode);
+    }
+
+    socket.on("leave-room", ({ meetingCode, user }) => {
+      removeParticipantFromRoom(socket);
+    });
+
+    socket.on("disconnect", () => {
+      removeParticipantFromRoom(socket);
       console.log("User disconnected:", socket.id);
     });
   });

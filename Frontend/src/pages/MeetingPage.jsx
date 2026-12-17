@@ -67,7 +67,7 @@ export default function MeetingPage({ meeting }) {
             <CallStage
               user={user}
               remoteParticipant={remoteParticipant}
-              onLeave={leaveMeeting}
+              leaveMeeting={leaveMeeting}
             />
           </section>
         ) : (
