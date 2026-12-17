@@ -156,4 +156,12 @@ async function me(req, res) {
   }
 }
 
-module.exports = { registerUser, loginUser, me };
+function logoutUser(req, res) {
+  res.clearCookie("token", {
+    httpOnly: true,
+    sameSite: "lax",
+  });
+  return res.status(200).json({ success: true, message: "Logged out" });
+}
+
+module.exports = { registerUser, loginUser, me, logoutUser };
