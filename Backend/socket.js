@@ -14,8 +14,6 @@ function initializeSocket(server) {
   const socketToMeeting = new Map(); // socket.id -> { meetingCode, userId }
 
   io.on("connection", (socket) => {
-    // console.log("User connected:", socket.id);
-
     socket.on("join-room", ({ meetingCode, user } = {}, ack) => {
       const respond = (payload) => {
         if (typeof ack === "function") ack(payload);
@@ -54,7 +52,6 @@ function initializeSocket(server) {
         ),
       );
       socket.to(meetingCode).emit("user-joined", participant);
-      // console.log(socket.id, "joined meeting:", meetingCode);
       respond({ ok: true });
     });
 
@@ -77,7 +74,6 @@ function initializeSocket(server) {
       }
 
       socketToMeeting.delete(socketInstance.id);
-      // console.log(socket.id, "left meeting:", meetingCode);
     }
 
     socket.on("leave-room", ({ meetingCode, user }) => {
@@ -86,7 +82,6 @@ function initializeSocket(server) {
 
     socket.on("disconnect", () => {
       removeParticipantFromRoom(socket);
-      // console.log("User disconnected:", socket.id);
     });
 
     socket.on("webrtc-offer", ({ toSocketId, offer } = {}) => {
