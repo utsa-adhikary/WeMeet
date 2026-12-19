@@ -117,9 +117,9 @@ async function loginUser(req, res) {
 
     res.cookie("token", token, {
       httpOnly: true,
-      secure: isProd,
-      sameSite: isProd ? "none" : "lax",
-      maxAge: 7 * 24 * 60 * 60 * 1000,
+      secure: process.env.NODE_ENV,
+      sameSite: process.env.NODE_ENV ? "none" : "lax",
+      maxAge: 2 * 24 * 60 * 60 * 1000,
     });
 
     return res.status(200).json({
@@ -159,7 +159,7 @@ async function me(req, res) {
 function logoutUser(req, res) {
   res.clearCookie("token", {
     httpOnly: true,
-    sameSite: "lax",
+    sameSite: process.env.NODE_ENV ? "none" : "lax",
   });
   return res.status(200).json({ success: true, message: "Logged out" });
 }
