@@ -104,7 +104,7 @@ export default function JoinPanel({ name, meetingCode, meetingLink, joinMeeting,
         <button
           aria-label="Copy meeting code"
           className="grid size-12 shrink-0 place-items-center rounded-xl border border-[#e5e9df] bg-white text-brand transition hover:-translate-y-0.5 hover:border-brand/35 hover:bg-[#edf4ea]"
-          onClick={() => copyText(displayRoomId || "", "Meeting code copied")}
+          onClick={() => copyText(meetingCode || "", "Meeting code copied")}
           type="button"
         >
           <span
